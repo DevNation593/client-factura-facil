@@ -10,12 +10,14 @@ export const TENANT_ID = "0b9d6c5e-3f0a-4a57-9c0e-2f1d3b4a5c6d";
 export function subscription(overrides: Partial<TenantSubscription> = {}): TenantSubscription {
   return {
     plan: "FREE",
-    status: "TRIAL",
+    status: "ACTIVE",
     validUntil: null,
     active: true,
     modules: ["INVOICE", "DEBIT_NOTE", "CREDIT_NOTE"],
     documentsUsed: 0,
-    documentsQuota: 50,
+    documentsQuota: 15,
+    companiesUsed: 1,
+    companiesLimit: 1,
     ...overrides,
   };
 }

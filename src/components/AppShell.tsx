@@ -8,7 +8,8 @@ import { DOCUMENT_SUBMODULES } from "@/lib/documentTypes";
 import { MODULES } from "@/lib/modules";
 import { ROLE_LABELS } from "@/lib/roles";
 import { sessionNavigation } from "@/lib/sessionNavigation";
-import { includesDocumentType, INACTIVE_MESSAGE, SubscriptionProvider, useSubscription } from "@/lib/subscriptionContext";
+import { includesDocumentType, INACTIVE_MESSAGE, quotaReachedMessage, SubscriptionProvider, useSubscription } from "@/lib/subscriptionContext";
+import { quotaReached } from "@/lib/subscriptions";
 import { canWrite, TenantProvider, useTenant } from "@/lib/tenantContext";
 
 import { Icon, type IconName } from "./Icon";
@@ -173,11 +174,17 @@ export function AppShell({ userName, children }: { userName: string | null; chil
   );
 }
 
-/** Sobre cada pantalla, si la suscripción de la empresa activa no deja emitir. */
+/** Sobre cada pantalla, si la suscripción de la cuenta no deja emitir o ya llegó al cupo del mes. */
 function InactiveSubscription() {
   const subscription = useSubscription();
-  if (subscription === null || subscription.active) {
+  if (subscription === null) {
     return null;
   }
-  return <Notice kind="warning">{INACTIVE_MESSAGE}</Notice>;
+  if (!subscription.active) {
+    return <Notice kind="warning">{INACTIVE_MESSAGE}</Notice>;
+  }
+  if (subscription.documentsQuota !== null && quotaReached(subscription.documentsUsed, subscription.documentsQuota)) {
+    return <Notice kind="warning">{quotaReachedMessage(subscription.documentsQuota)}</Notice>;
+  }
+  return null;
 }

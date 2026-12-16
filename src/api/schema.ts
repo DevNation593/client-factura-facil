@@ -181,7 +181,7 @@ export interface paths {
         /** Empresas en las que el usuario tiene una membresía activa. */
         get: operations["listTenants"];
         put?: never;
-        /** Crea una empresa; quien la crea queda como OWNER. */
+        /** Crea una empresa; quien la crea queda como OWNER y la empresa entra en su cuenta (Gratis y activa si es la primera). Si el plan de la cuenta no admite otra empresa, 403 COMPANY_LIMIT_REACHED. */
         post: operations["createTenant"];
         delete?: never;
         options?: never;
@@ -213,7 +213,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Suscripción de la empresa activa: plan, estado, vigencia, si hoy puede emitir y los submódulos de comprobantes que tiene. Cualquier rol de la empresa la lee. */
+        /** Suscripción de la empresa activa: el plan, el estado, la vigencia y el consumo de la cuenta que la paga, si hoy puede emitir y los submódulos de comprobantes de la empresa. Cualquier rol de la empresa la lee. Una empresa sin cuenta (creada fuera de la API) responde 404. */
         get: operations["getCurrentTenantSubscription"];
         put?: never;
         post?: never;
@@ -811,7 +811,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Suscripciones de todas las empresas, por nombre de la empresa, paginadas; q busca por nombre de la empresa, comienzo del RUC o correo del propietario. Solo platformAdmin. */
+        /** Suscripciones de todas las empresas que tienen cuenta, por nombre de la empresa, paginadas; q busca por nombre de la empresa, comienzo del RUC o correo de la cuenta; status filtra por el estado de la cuenta. Solo platformAdmin. */
         get: operations["listSubscriptions"];
         put?: never;
         post?: never;
@@ -830,9 +830,9 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** La suscripción de una empresa. Solo platformAdmin. */
+        /** La suscripción de una empresa; 404 si no existe o no tiene cuenta. Solo platformAdmin. */
         get: operations["getSubscription"];
-        /** Cambia el plan, el estado, la vigencia y los submódulos de una empresa, con su evento de auditoría. Desde ese momento una empresa suspendida, cancelada o vencida no emite (403 SUBSCRIPTION_INACTIVE), ni un tipo de comprobante cuyo submódulo no tiene (403 MODULE_NOT_ENABLED). Los submódulos repetidos cuentan una vez. Solo platformAdmin. */
+        /** Cambia el plan, el estado y la vigencia de la cuenta que paga la empresa (valen para todas sus empresas) y los submódulos de la empresa, con su evento de auditoría en la empresa. Desde ese momento una cuenta suspendida, cancelada o vencida no emite (403 SUBSCRIPTION_INACTIVE), ni una empresa un tipo de comprobante cuyo submódulo no tiene (403 MODULE_NOT_ENABLED). Los submódulos repetidos cuentan una vez. Solo platformAdmin. */
         put: operations["updateSubscription"];
         post?: never;
         delete?: never;
@@ -883,12 +883,12 @@ export interface components {
          */
         Submodule: "INVOICE" | "DEBIT_NOTE" | "CREDIT_NOTE" | "DELIVERY_GUIDE" | "PURCHASE_SETTLEMENT" | "WITHHOLDING";
         /**
-         * @description Plan de la empresa. Fija el cupo de comprobantes por mes (FREE 50, ENTREPRENEUR 300, SME 1500, ENTERPRISE 10000), que se muestra para seguir el consumo: la emisión no se corta al llegar a él.
+         * @description Plan de la cuenta. Fija cuántos comprobantes autorizados en producción entran al mes, sumando todas sus empresas (FREE 15, ENTREPRENEUR 80, SME 250, ENTERPRISE sin límite), y cuántas empresas puede crear (FREE 1, ENTREPRENEUR 1, SME 3, ENTERPRISE 10). Al llegar al cupo, emitir en producción responde 403 DOCUMENT_QUOTA_REACHED hasta el mes siguiente o hasta subir de plan; los que siguen en trámite apartan su lugar. El ambiente de pruebas no cuenta.
          * @enum {string}
          */
         SubscriptionPlan: "FREE" | "ENTREPRENEUR" | "SME" | "ENTERPRISE";
         /**
-         * @description TRIAL y ACTIVE emiten hasta su validUntil; SUSPENDED y CANCELLED no. Una empresa nueva queda en TRIAL, sin vencimiento.
+         * @description Estado de la cuenta. TRIAL y ACTIVE emiten hasta su validUntil; SUSPENDED y CANCELLED no. Una cuenta nueva queda ACTIVE, sin vencimiento.
          * @enum {string}
          */
         SubscriptionStatus: "TRIAL" | "ACTIVE" | "SUSPENDED" | "CANCELLED";
@@ -898,20 +898,24 @@ export interface components {
             tenantName: string;
             /** @description RUC del primer emisor de la empresa */
             ruc: string | null;
-            /** @description Correo del propietario más antiguo. */
-            ownerEmail: string | null;
+            /** @description Correo de la cuenta que paga la empresa (quien la creó). */
+            accountEmail: string;
             plan: components["schemas"]["SubscriptionPlan"];
             status: components["schemas"]["SubscriptionStatus"];
             /**
              * Format: date
-             * @description Último día (fecha de Ecuador) en que puede emitir; null sin vencimiento.
+             * @description Último día (fecha de Ecuador) en que la cuenta puede emitir; null sin vencimiento.
              */
             validUntil: string | null;
             modules: components["schemas"]["Submodule"][];
-            /** @description Comprobantes de producción con fecha de emisión en el mes en curso. */
+            /** @description Comprobantes de producción de todas las empresas de la cuenta autorizados desde el primero del mes (Ecuador). */
             documentsUsed: number;
-            /** @description Cupo del plan para el mes. */
-            documentsQuota: number;
+            /** @description Cupo del plan para el mes; null sin límite. */
+            documentsQuota: number | null;
+            /** @description Empresas de la cuenta. */
+            companiesUsed: number;
+            /** @description Empresas que admite el plan. */
+            companiesLimit: number;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -920,16 +924,20 @@ export interface components {
             status: components["schemas"]["SubscriptionStatus"];
             /**
              * Format: date
-             * @description Último día (fecha de Ecuador) en que puede emitir; null sin vencimiento.
+             * @description Último día (fecha de Ecuador) en que la cuenta puede emitir; null sin vencimiento.
              */
             validUntil: string | null;
             /** @description Si hoy puede emitir; en prueba o activa */
             active: boolean;
             modules: components["schemas"]["Submodule"][];
-            /** @description Comprobantes de producción con fecha de emisión en el mes en curso. */
+            /** @description Comprobantes de producción de todas las empresas de la cuenta autorizados desde el primero del mes (Ecuador). */
             documentsUsed: number;
-            /** @description Cupo del plan para el mes. */
-            documentsQuota: number;
+            /** @description Cupo del plan para el mes; null sin límite. */
+            documentsQuota: number | null;
+            /** @description Empresas de la cuenta. */
+            companiesUsed: number;
+            /** @description Empresas que admite el plan. */
+            companiesLimit: number;
         };
         UpdateSubscriptionRequest: {
             plan: components["schemas"]["SubscriptionPlan"];
@@ -945,7 +953,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            errorCode: "UNAUTHENTICATED" | "CREDENTIALS_AMBIGUOUS" | "API_KEY_NOT_ALLOWED" | "API_KEY_LIMIT" | "API_KEY_NAME_TAKEN" | "API_KEY_NOT_FOUND" | "FORBIDDEN" | "TENANT_REQUIRED" | "TENANT_HEADER_INVALID" | "TENANT_FORBIDDEN" | "ROLE_FORBIDDEN" | "SUBSCRIPTION_INACTIVE" | "MODULE_NOT_ENABLED" | "NOT_FOUND" | "VALIDATION_FAILED" | "MALFORMED_REQUEST" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "REQUEST_REJECTED" | "RUC_ALREADY_REGISTERED" | "ESTABLISHMENT_CODE_TAKEN" | "EMISSION_POINT_CODE_TAKEN" | "IDENTIFICATION_TYPE_UNKNOWN" | "IDENTIFICATION_INVALID" | "CUSTOMER_ALREADY_EXISTS" | "TAX_RATE_UNKNOWN" | "PRODUCT_SKU_TAKEN" | "SEQUENCE_ALREADY_USED" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_KEY_REUSED" | "UNSUPPORTED_CURRENCY" | "INVALID_ISSUE_DATE" | "EMISSION_POINT_DISABLED" | "INVALID_LINE" | "AMOUNT_TOO_LARGE" | "INVALID_PAYMENT" | "CERTIFICATE_UNREADABLE" | "CERTIFICATE_NO_PRIVATE_KEY" | "CERTIFICATE_AMBIGUOUS" | "CERTIFICATE_EXPIRED" | "CERTIFICATE_NOT_YET_VALID" | "CERTIFICATE_KEY_UNSUPPORTED" | "CERTIFICATE_KEY_MISMATCH" | "DOCUMENT_NOT_RETRYABLE" | "DOCUMENT_NOT_AUTHORIZED" | "DELIVERY_DISABLED" | "DELIVERY_LIMIT_REACHED" | "DELIVERY_RECIPIENT_MISSING" | "RIMPE_REGIME_UNSUPPORTED" | "PRODUCTION_NOT_ENABLED" | "RATE_LIMITED" | "REPLACED_DOCUMENT_NOT_REJECTED" | "WEBHOOKS_DISABLED" | "WEBHOOK_URL_NOT_ALLOWED" | "WEBHOOK_LIMIT_REACHED" | "WEBHOOK_DELIVERY_NOT_RETRYABLE" | "WEBHOOK_SUBSCRIPTION_DISABLED" | "REPLACED_DOCUMENT_OTHER_ISSUER" | "DOCUMENT_ALREADY_REPLACED" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "INVALID_REFRESH_TOKEN" | "INVALID_LINK" | "WEAK_PASSWORD" | "INVALID_CURRENT_PASSWORD" | "PRODUCTION_REQUIREMENTS_NOT_MET" | "PAYMENT_METHOD_UNKNOWN" | "PAYMENTS_MISMATCH" | "INVALID_PAYMENT_TERM" | "FINAL_CONSUMER_LIMIT_EXCEEDED" | "SEQUENCE_EXHAUSTED" | "INTERNAL_ERROR";
+            errorCode: "UNAUTHENTICATED" | "CREDENTIALS_AMBIGUOUS" | "API_KEY_NOT_ALLOWED" | "API_KEY_LIMIT" | "API_KEY_NAME_TAKEN" | "API_KEY_NOT_FOUND" | "FORBIDDEN" | "TENANT_REQUIRED" | "TENANT_HEADER_INVALID" | "TENANT_FORBIDDEN" | "ROLE_FORBIDDEN" | "SUBSCRIPTION_INACTIVE" | "MODULE_NOT_ENABLED" | "DOCUMENT_QUOTA_REACHED" | "COMPANY_LIMIT_REACHED" | "NOT_FOUND" | "VALIDATION_FAILED" | "MALFORMED_REQUEST" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "REQUEST_REJECTED" | "RUC_ALREADY_REGISTERED" | "ESTABLISHMENT_CODE_TAKEN" | "EMISSION_POINT_CODE_TAKEN" | "IDENTIFICATION_TYPE_UNKNOWN" | "IDENTIFICATION_INVALID" | "CUSTOMER_ALREADY_EXISTS" | "TAX_RATE_UNKNOWN" | "PRODUCT_SKU_TAKEN" | "SEQUENCE_ALREADY_USED" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_KEY_REUSED" | "UNSUPPORTED_CURRENCY" | "INVALID_ISSUE_DATE" | "EMISSION_POINT_DISABLED" | "INVALID_LINE" | "AMOUNT_TOO_LARGE" | "INVALID_PAYMENT" | "CERTIFICATE_UNREADABLE" | "CERTIFICATE_NO_PRIVATE_KEY" | "CERTIFICATE_AMBIGUOUS" | "CERTIFICATE_EXPIRED" | "CERTIFICATE_NOT_YET_VALID" | "CERTIFICATE_KEY_UNSUPPORTED" | "CERTIFICATE_KEY_MISMATCH" | "DOCUMENT_NOT_RETRYABLE" | "DOCUMENT_NOT_AUTHORIZED" | "DELIVERY_DISABLED" | "DELIVERY_LIMIT_REACHED" | "DELIVERY_RECIPIENT_MISSING" | "RIMPE_REGIME_UNSUPPORTED" | "PRODUCTION_NOT_ENABLED" | "RATE_LIMITED" | "REPLACED_DOCUMENT_NOT_REJECTED" | "WEBHOOKS_DISABLED" | "WEBHOOK_URL_NOT_ALLOWED" | "WEBHOOK_LIMIT_REACHED" | "WEBHOOK_DELIVERY_NOT_RETRYABLE" | "WEBHOOK_SUBSCRIPTION_DISABLED" | "REPLACED_DOCUMENT_OTHER_ISSUER" | "DOCUMENT_ALREADY_REPLACED" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "INVALID_REFRESH_TOKEN" | "INVALID_LINK" | "WEAK_PASSWORD" | "INVALID_CURRENT_PASSWORD" | "PRODUCTION_REQUIREMENTS_NOT_MET" | "PAYMENT_METHOD_UNKNOWN" | "PAYMENTS_MISMATCH" | "INVALID_PAYMENT_TERM" | "FINAL_CONSUMER_LIMIT_EXCEEDED" | "SEQUENCE_EXHAUSTED" | "INTERNAL_ERROR";
             correlationId: string;
             /** @description Con VALIDATION_FAILED, WEAK_PASSWORD e INVALID_CURRENT_PASSWORD. */
             errors?: {
@@ -2083,6 +2091,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     listTaxpayers: {
