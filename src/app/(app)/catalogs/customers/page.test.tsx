@@ -70,6 +70,8 @@ describe("Clientes", () => {
     renderWithTenant(<ClientesPage />);
     expect(await screen.findByText(/Aún no hay clientes/)).toBeInTheDocument();
 
+    await userEvent.click(screen.getByRole("button", { name: "Nuevo cliente" }));
+    expect(screen.getByRole("dialog", { name: "Nuevo cliente" })).toBeInTheDocument();
     // Los nombres del catálogo se leen en minúsculas, salvo las siglas.
     expect(await screen.findByRole("option", { name: "Cédula" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "RUC" })).toBeInTheDocument();
@@ -90,7 +92,8 @@ describe("Clientes", () => {
       phone: null,
     });
     expect(await screen.findByRole("cell", { name: "maria@example.test" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Número de identificación")).toHaveValue("");
+    // Registrado, la ventana se cierra.
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("puts an identification the server rejects next to its field", async () => {
@@ -101,6 +104,7 @@ describe("Clientes", () => {
     });
     renderWithTenant(<ClientesPage />);
 
+    await userEvent.click(await screen.findByRole("button", { name: "Nuevo cliente" }));
     await userEvent.selectOptions(await screen.findByLabelText("Tipo de identificación"), "04");
     await userEvent.type(screen.getByLabelText("Número de identificación"), "9999999999999");
     await userEvent.type(screen.getByLabelText("Nombre o razón social"), "Consumidor final");
@@ -117,7 +121,7 @@ describe("Clientes", () => {
     renderWithTenant(<ClientesPage />, { role: "AUDITOR" });
 
     expect(await screen.findByText("Cliente 1")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Registrar cliente" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nuevo cliente" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Editar a/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Eliminar a/ })).not.toBeInTheDocument();
   });

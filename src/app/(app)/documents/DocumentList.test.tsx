@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json, stubApi } from "@/test/api";
 import { route } from "@/test/navigation";
-import { renderWithTenant } from "@/test/render";
+import { renderWithTenant, subscription } from "@/test/render";
 
 import { DocumentList } from "./DocumentList";
 
@@ -95,18 +95,40 @@ describe("Listado de un tipo de comprobante", () => {
     expect(within(tabs).getByRole("link", { name: "Emitidas" })).toHaveAttribute("aria-current", "page");
     expect(await screen.findByRole("heading", { name: "Facturas" })).toBeInTheDocument();
     expect(await screen.findByText("Aún no se ha emitido ninguna factura.")).toBeInTheDocument();
-    // La pestaña y, en la lista vacía, la invitación a emitir la primera.
-    expect(screen.getAllByRole("link", { name: "Nueva factura" }).map((link) => link.getAttribute("href"))).toEqual([
-      "/documents/invoices/new",
-      "/documents/invoices/new",
-    ]);
+    // La pestaña y, arriba y en la lista vacía, el botón que abre la ventana de la factura.
+    expect(screen.getAllByRole("link", { name: "Nueva factura" }).map((link) => link.getAttribute("href"))).toEqual(["/documents/invoices/new"]);
+    expect(screen.getAllByRole("button", { name: "Nueva factura" })).toHaveLength(2);
     unmount();
 
     renderWithTenant(<DocumentList type="01" />, { role: "AUDITOR" });
     await waitFor(() => expect(screen.getByText("Aún no se ha emitido ninguna factura.")).toBeInTheDocument());
     expect(screen.queryByRole("link", { name: "Nueva factura" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva factura" })).not.toBeInTheDocument();
     // Sin nada que emitir, una sola pestaña no hace falta.
     expect(screen.queryByRole("navigation", { name: "Facturas" })).not.toBeInTheDocument();
+  });
+
+  it("does not offer to issue what the subscription leaves out, and says why", async () => {
+    stubApi({ "GET /documents": () => page([]) });
+    route.pathname = "/documents/invoices";
+    renderWithTenant(<DocumentList type="01" />, { subscription: subscription({ modules: ["CREDIT_NOTE"] }) });
+
+    expect(await screen.findByText("Aún no se ha emitido ninguna factura.")).toBeInTheDocument();
+    expect(screen.getByText(/no incluye este tipo de comprobante/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva factura" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Nueva factura" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Facturas" })).not.toBeInTheDocument();
+  });
+
+  it("with the subscription inactive lists what was issued but offers nothing to issue", async () => {
+    stubApi({ "GET /documents": () => page([summary(1, "AUTHORIZED")]) });
+    route.pathname = "/documents/invoices";
+    renderWithTenant(<DocumentList type="01" />, { subscription: subscription({ status: "SUSPENDED", active: false }) });
+
+    expect(await screen.findByText("Cliente 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva factura" })).not.toBeInTheDocument();
+    // El aviso de la suscripción lo pone el marco de la aplicación, no cada lista.
+    expect(screen.queryByText(/no incluye este tipo/)).not.toBeInTheDocument();
   });
 
   it("leads each note to its own issuing tab", async () => {
@@ -146,5 +168,34 @@ describe("Listado de un tipo de comprobante", () => {
     expect(await screen.findByRole("columnheader", { name: "Sujeto retenido" })).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Tipo" })).not.toBeInTheDocument();
     expect(screen.getByText("—", { selector: "td.num" })).toBeInTheDocument();
+  });
+
+  it("opens the invoice editor in a window, from the button or from the address", async () => {
+    stubApi({
+      "GET /documents": () => page([]),
+      "GET /taxpayers": () => json(200, []),
+      "GET /catalogs/tax-rates": () => json(200, []),
+      "GET /catalogs/payment-methods": () => json(200, []),
+    });
+    route.pathname = "/documents/invoices";
+    const { unmount } = renderWithTenant(<DocumentList type="01" />);
+    await screen.findByText("Aún no se ha emitido ninguna factura.");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getAllByRole("button", { name: "Nueva factura" })[0]!);
+    expect(screen.getByRole("dialog", { name: "Nueva factura" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Emitir factura" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    unmount();
+
+    route.search = "?factura=nueva";
+    try {
+      renderWithTenant(<DocumentList type="01" />);
+      expect(await screen.findByRole("dialog", { name: "Nueva factura" })).toBeInTheDocument();
+    }
+    finally {
+      route.search = "";
+    }
   });
 });

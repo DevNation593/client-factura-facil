@@ -41,6 +41,8 @@ const MESSAGES: Record<string, string> = {
   UNAUTHENTICATED: "Su sesión terminó. Inicie sesión de nuevo.",
   FORBIDDEN: "No tiene permiso para hacer esto.",
   ROLE_FORBIDDEN: "Su rol en esta empresa no permite esta operación.",
+  SUBSCRIPTION_INACTIVE: "La suscripción de esta empresa está suspendida o vencida. Comuníquese con el administrador de la plataforma.",
+  MODULE_NOT_ENABLED: "Este tipo de comprobante no está habilitado en el plan de su empresa.",
   TENANT_REQUIRED: "Elija la empresa con la que quiere trabajar.",
   TENANT_FORBIDDEN: "Ya no tiene acceso a esa empresa. Elija otra.",
   NOT_FOUND: "No se encontró lo que buscaba.",
