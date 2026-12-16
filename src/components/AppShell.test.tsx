@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -130,6 +130,37 @@ describe("AppShell", () => {
 
     expect(await screen.findByText(/ya se autorizaron los 80 comprobantes de su plan/)).toBeInTheDocument();
     expect(screen.getByText("contenido")).toBeInTheDocument();
+  });
+
+  it("reads the month's usage again on returning to the tab and on moving to another screen", async () => {
+    route.pathname = "/catalogs/customers";
+    let used = 14;
+    const api = stubApi({
+      "GET /tenants": () => json(200, [TENANT]),
+      "GET /tenants/current/subscription": () =>
+        json(200, { plan: "FREE", status: "ACTIVE", validUntil: null, active: true, modules: ["INVOICE"], documentsUsed: used, documentsQuota: 15, companiesUsed: 1, companiesLimit: 1 }),
+    });
+    // Un elemento nuevo en cada render: con el mismo, React no vuelve a pintar el menú al cambiar de ruta.
+    const shell = () => (
+      <AppShell userName="Ana Pérez">
+        <p>contenido</p>
+      </AppShell>
+    );
+    const { rerender } = render(shell());
+    await waitFor(() => expect(api.to("GET", "/tenants/current/subscription")).toHaveLength(1));
+    expect(screen.queryByText(/comprobantes de su plan/)).not.toBeInTheDocument();
+
+    // Se autorizó el último del cupo en otra pestaña: al volver a esta, el aviso aparece.
+    used = 15;
+    fireEvent.focus(window);
+    expect(await screen.findByText(/ya se autorizaron los 15 comprobantes de su plan/)).toBeInTheDocument();
+
+    // Empezó el mes: al pasar a otra pantalla, el aviso se va.
+    used = 0;
+    route.pathname = "/catalogs/products";
+    rerender(shell());
+    await waitFor(() => expect(screen.queryByText(/comprobantes de su plan/)).not.toBeInTheDocument());
+    expect(api.to("GET", "/tenants/current/subscription")).toHaveLength(3);
   });
 
   it("does not warn about the quota on the Empresa plan, which has no limit", async () => {
