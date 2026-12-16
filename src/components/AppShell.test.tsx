@@ -76,7 +76,7 @@ describe("AppShell", () => {
     stubApi({
       "GET /tenants": () => json(200, [TENANT]),
       "GET /tenants/current/subscription": () =>
-        json(200, { plan: "SME", status: "ACTIVE", validUntil: null, active: true, modules: ["INVOICE", "WITHHOLDING"], documentsUsed: 3, documentsQuota: 1500 }),
+        json(200, { plan: "SME", status: "ACTIVE", validUntil: null, active: true, modules: ["INVOICE", "WITHHOLDING"], documentsUsed: 3, documentsQuota: 250, companiesUsed: 1, companiesLimit: 3 }),
     });
     render(
       <AppShell userName="Ana Pérez">
@@ -101,7 +101,7 @@ describe("AppShell", () => {
     const api = stubApi({
       "GET /tenants": () => json(200, [TENANT]),
       "GET /tenants/current/subscription": () =>
-        json(200, { plan: "FREE", status: "ACTIVE", validUntil: "2026-01-31", active: false, modules: ["INVOICE"], documentsUsed: 0, documentsQuota: 50 }),
+        json(200, { plan: "FREE", status: "ACTIVE", validUntil: "2026-01-31", active: false, modules: ["INVOICE"], documentsUsed: 0, documentsQuota: 15, companiesUsed: 1, companiesLimit: 1 }),
     });
     render(
       <AppShell userName="Ana Pérez">
@@ -109,10 +109,45 @@ describe("AppShell", () => {
       </AppShell>,
     );
 
-    expect(await screen.findByText(/La suscripción de esta empresa no está activa/)).toBeInTheDocument();
+    expect(await screen.findByText(/La suscripción de su cuenta no está activa/)).toBeInTheDocument();
     expect(screen.getByText("contenido")).toBeInTheDocument();
     // La pide con la empresa activa.
     expect(api.to("GET", "/tenants/current/subscription")[0]?.headers.get("X-Tenant-Id")).toBe(TENANT.id);
+  });
+
+  it("warns over every screen when the account used up this month's quota", async () => {
+    route.pathname = "/catalogs/customers";
+    stubApi({
+      "GET /tenants": () => json(200, [TENANT]),
+      "GET /tenants/current/subscription": () =>
+        json(200, { plan: "ENTREPRENEUR", status: "ACTIVE", validUntil: null, active: true, modules: ["INVOICE"], documentsUsed: 80, documentsQuota: 80, companiesUsed: 1, companiesLimit: 1 }),
+    });
+    render(
+      <AppShell userName="Ana Pérez">
+        <p>contenido</p>
+      </AppShell>,
+    );
+
+    expect(await screen.findByText(/ya se autorizaron los 80 comprobantes de su plan/)).toBeInTheDocument();
+    expect(screen.getByText("contenido")).toBeInTheDocument();
+  });
+
+  it("does not warn about the quota on the Empresa plan, which has no limit", async () => {
+    route.pathname = "/catalogs/customers";
+    stubApi({
+      "GET /tenants": () => json(200, [TENANT]),
+      "GET /tenants/current/subscription": () =>
+        json(200, { plan: "ENTERPRISE", status: "ACTIVE", validUntil: null, active: true, modules: ["INVOICE"], documentsUsed: 5000, documentsQuota: null, companiesUsed: 1, companiesLimit: 10 }),
+    });
+    render(
+      <AppShell userName="Ana Pérez">
+        <p>contenido</p>
+      </AppShell>,
+    );
+
+    expect(await screen.findByText("contenido")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("navigation", { name: "Secciones" })).toBeInTheDocument());
+    expect(screen.queryByText(/comprobantes de su plan/)).not.toBeInTheDocument();
   });
 
   it("does not hide anything if the subscription cannot be read", async () => {

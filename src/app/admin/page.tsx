@@ -10,6 +10,7 @@ import { Pager } from "@/components/Pager";
 import { formatIssueDate } from "@/lib/dates";
 import {
   describeStatus,
+  describeUsage,
   orderedModules,
   PLAN_LABELS,
   STATUSES,
@@ -24,7 +25,10 @@ import { SubscriptionForm } from "./SubscriptionForm";
 
 const PAGE_SIZE = 20;
 
-/** Panel de la plataforma: la suscripción de cada empresa y los submódulos que tiene habilitados. */
+/**
+ * Panel de la plataforma: la suscripción de cada empresa. El plan, el estado, la vigencia y el uso son de
+ * la cuenta que la paga (y valen para todas sus empresas); los submódulos, de la empresa.
+ */
 export default function SuscripcionesPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<SubscriptionStatus | "">("");
@@ -54,10 +58,12 @@ export default function SuscripcionesPage() {
         <h1>Suscripciones</h1>
         {subscriptions.data ? <span className="lead">{subscriptions.data.total} empresas</span> : null}
       </div>
-      <p className="lead">El plan, el estado y la vigencia de cada empresa, y los comprobantes que puede emitir.</p>
+      <p className="lead">
+        El plan, el estado y la vigencia son de la cuenta y valen para todas sus empresas; los submódulos son de cada empresa.
+      </p>
       {notice ? <Notice kind="success">{notice}</Notice> : null}
       <form className="form" role="search" onSubmit={(event) => event.preventDefault()}>
-        <Field label="Buscar empresa" hint="Por nombre, RUC o correo del propietario.">
+        <Field label="Buscar empresa" hint="Por nombre, RUC o correo de la cuenta.">
           <input
             type="search"
             value={search}
@@ -100,7 +106,7 @@ export default function SuscripcionesPage() {
                 <th scope="col">Estado</th>
                 <th scope="col">Vigente hasta</th>
                 <th scope="col" className="num">
-                  Uso
+                  Autorizados del mes
                 </th>
                 <th scope="col">Submódulos</th>
                 <th scope="col">
@@ -117,7 +123,10 @@ export default function SuscripcionesPage() {
                     <td className="break">
                       <strong>{subscription.tenantName}</strong>
                       {subscription.ruc ? <div className="field-hint code">RUC {subscription.ruc}</div> : null}
-                      {subscription.ownerEmail ? <div className="field-hint">{subscription.ownerEmail}</div> : null}
+                      <div className="field-hint break">
+                        {subscription.accountEmail} · {subscription.companiesUsed} de {subscription.companiesLimit}{" "}
+                        {subscription.companiesLimit === 1 ? "empresa" : "empresas"}
+                      </div>
                     </td>
                     <td>{PLAN_LABELS[subscription.plan] ?? subscription.plan}</td>
                     <td>
@@ -125,7 +134,7 @@ export default function SuscripcionesPage() {
                     </td>
                     <td>{subscription.validUntil ? formatIssueDate(subscription.validUntil) : "Sin vencimiento"}</td>
                     <td className="num">
-                      {subscription.documentsUsed} / {subscription.documentsQuota}
+                      {describeUsage(subscription.documentsUsed, subscription.documentsQuota)}
                     </td>
                     <td>
                       {modules.length === 0

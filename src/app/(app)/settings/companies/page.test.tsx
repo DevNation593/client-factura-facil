@@ -75,6 +75,22 @@ describe("Empresas", () => {
     expect(activeTenantId()).toBe(A.id);
   });
 
+  it("explains that the plan does not allow another company", async () => {
+    stubApi({
+      "GET /tenants": () => json(200, [A]),
+      "POST /tenants": () =>
+        json(403, { status: 403, errorCode: "COMPANY_LIMIT_REACHED", detail: "Su plan no admite más empresas", correlationId: "c" }),
+    });
+    renderPage();
+
+    await screen.findByText("Comercial Andina");
+    await userEvent.type(screen.getByLabelText("Nombre de la empresa"), "Ferretería Sur");
+    await userEvent.click(screen.getByRole("button", { name: "Crear empresa" }));
+
+    expect(await screen.findByText("Su plan no admite más empresas. Suba de plan para crear otra.")).toBeInTheDocument();
+    expect(router.push).not.toHaveBeenCalledWith("/settings/issuer");
+  });
+
   it("explains a failure to load", async () => {
     stubApi({ "GET /tenants": () => new Response("caída", { status: 502 }) });
     renderPage();

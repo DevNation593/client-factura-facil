@@ -83,7 +83,7 @@ export function issueBlockedReason(subscription: TenantSubscription | null, type
     return MODULE_MISSING_MESSAGE;
   }
   if (subscription !== null && !subscription.active) {
-    return "Mientras la suscripción de esta empresa no esté activa no se pueden emitir comprobantes.";
+    return "Mientras la suscripción de su cuenta no esté activa no se pueden emitir comprobantes.";
   }
   return null;
 }
@@ -92,4 +92,9 @@ export const MODULE_MISSING_MESSAGE =
   "La suscripción de esta empresa no incluye este tipo de comprobante. Para habilitarlo, comuníquese con su proveedor.";
 
 export const INACTIVE_MESSAGE =
-  "La suscripción de esta empresa no está activa: puede consultar sus comprobantes, pero no emitir nuevos. Para reactivarla, comuníquese con su proveedor.";
+  "La suscripción de su cuenta no está activa: puede consultar sus comprobantes, pero no emitir nuevos. Para reactivarla, comuníquese con su proveedor.";
+
+/** Aviso cuando la cuenta llegó al cupo del mes (con el cupo, porque depende del plan). */
+export function quotaReachedMessage(quota: number): string {
+  return `Este mes ya se autorizaron los ${quota} comprobantes de su plan: no puede emitir más en producción hasta el mes siguiente o hasta subir de plan. En el ambiente de pruebas puede seguir emitiendo.`;
+}
