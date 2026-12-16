@@ -14,6 +14,7 @@ import { compare, parse, ZERO } from "@/lib/decimal";
 import { normalizeInvoiceNumber } from "@/lib/invoiceNumber";
 import { previewInvoice, sumAmounts } from "@/lib/invoicePreview";
 import { loadIssuer, type Point } from "@/lib/issuer";
+import { chosenPaymentMethod, offeredPaymentMethods } from "@/lib/paymentMethods";
 import { termFields, validTerm } from "@/lib/paymentTerm";
 import { useApi } from "@/lib/useApi";
 
@@ -85,7 +86,7 @@ function Editor({ tenantId, invoice }: { tenantId: string; invoice: Document | n
 
   const issuer = useApi(() => loadIssuer(invoice?.taxpayerId), [tenantId, invoice?.taxpayerId ?? null]);
   const rates = useApi(() => unwrap(api.GET("/catalogs/tax-rates")), []);
-  const methods = useApi(() => unwrap(api.GET("/catalogs/payment-methods")), []);
+  const methods = useApi(async () => offeredPaymentMethods(await unwrap(api.GET("/catalogs/payment-methods"))), []);
 
   function changeReason(key: number, patch: Partial<Reason>) {
     setReasons((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -97,7 +98,7 @@ function Editor({ tenantId, invoice }: { tenantId: string; invoice: Document | n
   const fallbackRate = defaultRate(rateList)?.rateCode ?? "";
   const rateDescriptions = new Map(rateList.map((rate) => [rate.rateCode, rate.description]));
   const ratePercents = new Map(rateList.map((rate) => [rate.rateCode, rate.rate]));
-  const methodCode = methodChoice || methods.data?.[0]?.code || "";
+  const methodCode = chosenPaymentMethod(methods.data ?? [], methodChoice);
   const rows = reasons.map((row) => ({ ...row, rateCode: row.rateCode || fallbackRate }));
 
   // Cada motivo es una línea de cantidad 1: el IVA se agrupa por tarifa como en la factura.

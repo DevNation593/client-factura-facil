@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { api, unwrap } from "@/api/client";
 import type { components } from "@/api/schema";
 import { EmptyState } from "@/components/EmptyState";
+import { NewInvoice } from "@/components/InvoiceEditor";
+import { Modal } from "@/components/Modal";
 import { NoTenant } from "@/components/NoTenant";
 import { ErrorNotice, Notice } from "@/components/Notice";
 import { Pager } from "@/components/Pager";
@@ -33,6 +36,12 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
   const { active } = useTenant();
   const section = documentSubmodule(type);
   const [page, setPage] = useState(0);
+  const router = useRouter();
+  const params = useSearchParams();
+  // La factura se escribe en una ventana sobre su lista: se abre con el botón, o al llegar con
+  // ?factura=nueva o ?borrador=<id> (la pestaña, los borradores y la vuelta tras iniciar sesión).
+  const askedByUrl = type === "01" && (params.get("factura") === "nueva" || params.has("borrador"));
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   const documents = useApi(
     () => unwrap(api.GET("/documents", { params: { query: { page, size: PAGE_SIZE, documentType: type } } })),
     [active?.id, page, type],
@@ -44,10 +53,17 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
   if (!active) {
     return <NoTenant />;
   }
+  const invoiceInModal = type === "01" && section.issue !== null && canBill(active);
+  const newInvoiceButton = (
+    <button type="button" className="btn btn-primary" onClick={() => setInvoiceOpen(true)}>
+      Nueva factura
+    </button>
+  );
   return (
     <>
       <div className="sheet-head">
         <h1>{section.title}</h1>
+        {invoiceInModal ? newInvoiceButton : null}
       </div>
       <SubmoduleTabs type={type} />
       {section.issue ? null : <Notice>La plataforma todavía no emite {section.title.toLowerCase()}.</Notice>}
@@ -59,7 +75,7 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
         <EmptyState
           icon="invoice"
           action={
-            section.issue && canBill(active) ? (
+            invoiceInModal ? newInvoiceButton : section.issue && canBill(active) ? (
               <Link className="btn btn-primary" href={section.issue.href}>
                 {section.issue.label}
               </Link>
@@ -102,6 +118,22 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
         </div>
       ) : null}
       {documents.data ? <Pager page={page} size={PAGE_SIZE} total={documents.data.total} onPage={setPage} /> : null}
+      {invoiceInModal ? (
+        <Modal
+          title="Nueva factura"
+          wide
+          open={invoiceOpen || askedByUrl}
+          onClose={() => {
+            // Lo escrito queda como borrador; la lista no cambia hasta que se emite.
+            setInvoiceOpen(false);
+            if (askedByUrl) {
+              router.replace(section.href, { scroll: false });
+            }
+          }}
+        >
+          <NewInvoice embedded />
+        </Modal>
+      ) : null}
     </>
   );
 }

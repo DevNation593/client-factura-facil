@@ -35,6 +35,11 @@ tags:
   - name: certificates
   - name: webhooks
   - name: api-keys
+  - name: admin
+    description: >
+      PROPUESTA, aún sin implementar en la API. Panel de la plataforma: suscripción de cada empresa
+      (plan, estado, vigencia) y los submódulos de comprobantes que tiene habilitados. Solo para
+      cuentas con platformAdmin; a cualquier otra responde 403 FORBIDDEN.
 paths:
   /auth/register:
     post:
@@ -1619,6 +1624,73 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /admin/subscriptions:
+    get:
+      tags: [admin]
+      operationId: listSubscriptions
+      summary: >
+        PROPUESTA. Suscripciones de todas las empresas, paginadas; q busca por nombre de la empresa,
+        RUC o correo del propietario. Solo platformAdmin.
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/SubscriptionStatus' } }
+      responses:
+        '200':
+          description: Página de suscripciones.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, size, total]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Subscription' } }
+                  page: { type: integer }
+                  size: { type: integer }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/subscriptions/{tenantId}:
+    parameters:
+      - { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [admin]
+      operationId: getSubscription
+      summary: PROPUESTA. La suscripción de una empresa. Solo platformAdmin.
+      responses:
+        '200':
+          description: Suscripción.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscription' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [admin]
+      operationId: updateSubscription
+      summary: >
+        PROPUESTA. Cambia el plan, el estado, la vigencia y los submódulos de una empresa. Una empresa
+        suspendida o cancelada no puede emitir (403 SUBSCRIPTION_INACTIVE), ni un submódulo que no
+        tiene (403 MODULE_NOT_ENABLED). Solo platformAdmin.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSubscriptionRequest' }
+      responses:
+        '200':
+          description: Suscripción actualizada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscription' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1706,6 +1778,53 @@ components:
         id: { type: string, format: uuid }
         email: { type: string }
         emailVerified: { type: boolean }
+        platformAdmin:
+          type: boolean
+          default: false
+          description: PROPUESTA. La cuenta administra la plataforma (suscripciones y submódulos de las empresas).
+    Submodule:
+      type: string
+      description: >
+        PROPUESTA. Submódulos de comprobantes que se asignan a una empresa: factura, nota de débito,
+        nota de crédito, guía de remisión, liquidación de compra y comprobante de retención.
+      enum: [INVOICE, DEBIT_NOTE, CREDIT_NOTE, DELIVERY_GUIDE, PURCHASE_SETTLEMENT, WITHHOLDING]
+    SubscriptionPlan:
+      type: string
+      description: PROPUESTA. Los planes de la portada.
+      enum: [FREE, ENTREPRENEUR, SME, ENTERPRISE]
+    SubscriptionStatus:
+      type: string
+      description: PROPUESTA. TRIAL y ACTIVE emiten; SUSPENDED y CANCELLED no.
+      enum: [TRIAL, ACTIVE, SUSPENDED, CANCELLED]
+    Subscription:
+      type: object
+      required: [tenantId, tenantName, plan, status, modules, documentsUsed, documentsQuota]
+      properties:
+        tenantId: { type: string, format: uuid }
+        tenantName: { type: string }
+        ruc: { type: [string, 'null'], description: RUC del emisor, si ya lo registró. }
+        ownerEmail: { type: [string, 'null'] }
+        plan: { $ref: '#/components/schemas/SubscriptionPlan' }
+        status: { $ref: '#/components/schemas/SubscriptionStatus' }
+        validUntil: { type: [string, 'null'], format: date, description: Último día de la vigencia; null sin vencimiento. }
+        modules:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Submodule' }
+        documentsUsed: { type: integer, minimum: 0, description: Comprobantes en producción del período en curso. }
+        documentsQuota: { type: integer, minimum: 0, description: Cupo del plan para el período. }
+        updatedAt: { type: string, format: date-time }
+    UpdateSubscriptionRequest:
+      type: object
+      required: [plan, status, modules]
+      properties:
+        plan: { $ref: '#/components/schemas/SubscriptionPlan' }
+        status: { $ref: '#/components/schemas/SubscriptionStatus' }
+        validUntil: { type: [string, 'null'], format: date }
+        modules:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Submodule' }
     Problem:
       type: object
       required: [status, errorCode, correlationId]
@@ -1729,6 +1848,8 @@ components:
             - TENANT_HEADER_INVALID
             - TENANT_FORBIDDEN
             - ROLE_FORBIDDEN
+            - SUBSCRIPTION_INACTIVE
+            - MODULE_NOT_ENABLED
             - NOT_FOUND
             - VALIDATION_FAILED
             - MALFORMED_REQUEST

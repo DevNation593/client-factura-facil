@@ -109,7 +109,7 @@
 }
 
 .original {
-  background: #fff;
+  background: var(--superficie);
   border: 1px solid var(--pauta);
   border-top: 6px solid var(--tinta);
   box-shadow: 0 18px 40px -24px rgb(20 33 61 / 45%);
@@ -373,7 +373,7 @@
 .snippet {
   background: var(--tinta);
   border-left: 6px solid var(--sello);
-  color: #e8eef7;
+  color: var(--riel-texto);
   font-family: Consolas, "Cascadia Mono", ui-monospace, monospace;
   font-size: 0.82rem;
   line-height: 1.6;
