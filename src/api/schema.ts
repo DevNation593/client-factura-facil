@@ -206,6 +206,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tenants/current/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suscripción de la empresa activa: plan, estado, vigencia, si hoy puede emitir y los submódulos de comprobantes que tiene. Cualquier rol de la empresa la lee. */
+        get: operations["getCurrentTenantSubscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/taxpayers": {
         parameters: {
             query?: never;
@@ -794,7 +811,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** PROPUESTA. Suscripciones de todas las empresas, paginadas; q busca por nombre de la empresa, RUC o correo del propietario. Solo platformAdmin. */
+        /** Suscripciones de todas las empresas, por nombre de la empresa, paginadas; q busca por nombre de la empresa, comienzo del RUC o correo del propietario. Solo platformAdmin. */
         get: operations["listSubscriptions"];
         put?: never;
         post?: never;
@@ -813,9 +830,9 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** PROPUESTA. La suscripción de una empresa. Solo platformAdmin. */
+        /** La suscripción de una empresa. Solo platformAdmin. */
         get: operations["getSubscription"];
-        /** PROPUESTA. Cambia el plan, el estado, la vigencia y los submódulos de una empresa. Una empresa suspendida o cancelada no puede emitir (403 SUBSCRIPTION_INACTIVE), ni un submódulo que no tiene (403 MODULE_NOT_ENABLED). Solo platformAdmin. */
+        /** Cambia el plan, el estado, la vigencia y los submódulos de una empresa, con su evento de auditoría. Desde ese momento una empresa suspendida, cancelada o vencida no emite (403 SUBSCRIPTION_INACTIVE), ni un tipo de comprobante cuyo submódulo no tiene (403 MODULE_NOT_ENABLED). Los submódulos repetidos cuentan una vez. Solo platformAdmin. */
         put: operations["updateSubscription"];
         post?: never;
         delete?: never;
@@ -857,24 +874,21 @@ export interface components {
             id: string;
             email: string;
             emailVerified: boolean;
-            /**
-             * @description PROPUESTA. La cuenta administra la plataforma (suscripciones y submódulos de las empresas).
-             * @default false
-             */
+            /** @description La cuenta administra la plataforma (suscripciones y submódulos de las empresas). */
             platformAdmin: boolean;
         };
         /**
-         * @description PROPUESTA. Submódulos de comprobantes que se asignan a una empresa: factura, nota de débito, nota de crédito, guía de remisión, liquidación de compra y comprobante de retención.
+         * @description Submódulos de comprobantes que se asignan a una empresa: factura (01), nota de débito (05), nota de crédito (04), guía de remisión (06), liquidación de compra (03) y comprobante de retención (07). Una empresa nueva tiene INVOICE, CREDIT_NOTE y DEBIT_NOTE.
          * @enum {string}
          */
         Submodule: "INVOICE" | "DEBIT_NOTE" | "CREDIT_NOTE" | "DELIVERY_GUIDE" | "PURCHASE_SETTLEMENT" | "WITHHOLDING";
         /**
-         * @description PROPUESTA. Los planes de la portada.
+         * @description Plan de la empresa. Fija el cupo de comprobantes por mes (FREE 50, ENTREPRENEUR 300, SME 1500, ENTERPRISE 10000), que se muestra para seguir el consumo: la emisión no se corta al llegar a él.
          * @enum {string}
          */
         SubscriptionPlan: "FREE" | "ENTREPRENEUR" | "SME" | "ENTERPRISE";
         /**
-         * @description PROPUESTA. TRIAL y ACTIVE emiten; SUSPENDED y CANCELLED no.
+         * @description TRIAL y ACTIVE emiten hasta su validUntil; SUSPENDED y CANCELLED no. Una empresa nueva queda en TRIAL, sin vencimiento.
          * @enum {string}
          */
         SubscriptionStatus: "TRIAL" | "ACTIVE" | "SUSPENDED" | "CANCELLED";
@@ -882,23 +896,40 @@ export interface components {
             /** Format: uuid */
             tenantId: string;
             tenantName: string;
-            /** @description RUC del emisor */
-            ruc?: string | null;
-            ownerEmail?: string | null;
+            /** @description RUC del primer emisor de la empresa */
+            ruc: string | null;
+            /** @description Correo del propietario más antiguo. */
+            ownerEmail: string | null;
             plan: components["schemas"]["SubscriptionPlan"];
             status: components["schemas"]["SubscriptionStatus"];
             /**
              * Format: date
-             * @description Último día de la vigencia; null sin vencimiento.
+             * @description Último día (fecha de Ecuador) en que puede emitir; null sin vencimiento.
              */
-            validUntil?: string | null;
+            validUntil: string | null;
             modules: components["schemas"]["Submodule"][];
-            /** @description Comprobantes en producción del período en curso. */
+            /** @description Comprobantes de producción con fecha de emisión en el mes en curso. */
             documentsUsed: number;
-            /** @description Cupo del plan para el período. */
+            /** @description Cupo del plan para el mes. */
             documentsQuota: number;
             /** Format: date-time */
-            updatedAt?: string;
+            updatedAt: string;
+        };
+        TenantSubscription: {
+            plan: components["schemas"]["SubscriptionPlan"];
+            status: components["schemas"]["SubscriptionStatus"];
+            /**
+             * Format: date
+             * @description Último día (fecha de Ecuador) en que puede emitir; null sin vencimiento.
+             */
+            validUntil: string | null;
+            /** @description Si hoy puede emitir; en prueba o activa */
+            active: boolean;
+            modules: components["schemas"]["Submodule"][];
+            /** @description Comprobantes de producción con fecha de emisión en el mes en curso. */
+            documentsUsed: number;
+            /** @description Cupo del plan para el mes. */
+            documentsQuota: number;
         };
         UpdateSubscriptionRequest: {
             plan: components["schemas"]["SubscriptionPlan"];
@@ -2021,6 +2052,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Tenant"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    getCurrentTenantSubscription: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa. Opcional si el usuario pertenece a una sola; obligatoria si pertenece a varias (400 TENANT_REQUIRED). Una empresa ajena o inexistente responde 403 TENANT_FORBIDDEN. Con una API key es opcional y, si se envía, tiene que ser la empresa de la key (si no, 403 TENANT_FORBIDDEN). */
+                "X-Tenant-Id"?: components["parameters"]["TenantId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suscripción de la empresa activa. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TenantSubscription"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -3732,7 +3789,6 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
-            422: components["responses"]["Problem"];
         };
     };
 }

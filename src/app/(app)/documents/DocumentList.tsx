@@ -18,6 +18,7 @@ import { SubmoduleTabs } from "@/components/SubmoduleTabs";
 import { formatIssueDate } from "@/lib/dates";
 import { describeState } from "@/lib/documentStates";
 import { documentSubmodule } from "@/lib/documentTypes";
+import { includesDocumentType, MODULE_MISSING_MESSAGE, useCanIssue, useSubscription } from "@/lib/subscriptionContext";
 import { canBill, useTenant } from "@/lib/tenantContext";
 import { useApi } from "@/lib/useApi";
 import { usePolling } from "@/lib/usePolling";
@@ -42,6 +43,9 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
   // ?factura=nueva o ?borrador=<id> (la pestaña, los borradores y la vuelta tras iniciar sesión).
   const askedByUrl = type === "01" && (params.get("factura") === "nueva" || params.has("borrador"));
   const [invoiceOpen, setInvoiceOpen] = useState(false);
+  // El rol y la suscripción de la empresa: sin el submódulo, o con la suscripción inactiva, no se ofrece emitir.
+  const canIssue = useCanIssue(type);
+  const subscription = useSubscription();
   const documents = useApi(
     () => unwrap(api.GET("/documents", { params: { query: { page, size: PAGE_SIZE, documentType: type } } })),
     [active?.id, page, type],
@@ -53,7 +57,9 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
   if (!active) {
     return <NoTenant />;
   }
-  const invoiceInModal = type === "01" && section.issue !== null && canBill(active);
+  const invoiceInModal = type === "01" && section.issue !== null && canIssue;
+  // Que la suscripción no esté activa ya lo avisa el marco de la aplicación, sobre cada pantalla.
+  const moduleMissing = section.issue !== null && canBill(active) && !includesDocumentType(subscription, type);
   const newInvoiceButton = (
     <button type="button" className="btn btn-primary" onClick={() => setInvoiceOpen(true)}>
       Nueva factura
@@ -67,6 +73,7 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
       </div>
       <SubmoduleTabs type={type} />
       {section.issue ? null : <Notice>La plataforma todavía no emite {section.title.toLowerCase()}.</Notice>}
+      {moduleMissing ? <Notice kind="warning">{MODULE_MISSING_MESSAGE}</Notice> : null}
       <ErrorNotice error={documents.error} />
       {/* Si falla la lista, su aviso ya lo dice: el resumen no repite otro igual. */}
       {summary && !documents.error ? <DocumentSummary type={type} /> : null}
@@ -75,7 +82,7 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
         <EmptyState
           icon="invoice"
           action={
-            invoiceInModal ? newInvoiceButton : section.issue && canBill(active) ? (
+            invoiceInModal ? newInvoiceButton : section.issue && canIssue ? (
               <Link className="btn btn-primary" href={section.issue.href}>
                 {section.issue.label}
               </Link>

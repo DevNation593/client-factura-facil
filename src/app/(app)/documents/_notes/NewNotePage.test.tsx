@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { json, stubApi } from "@/test/api";
 import { route } from "@/test/navigation";
-import { renderWithTenant } from "@/test/render";
+import { renderWithTenant, subscription } from "@/test/render";
 
 import NuevaNotaCreditoPage from "../credit-notes/new/page";
 import NuevaNotaDebitoPage from "../debit-notes/new/page";
@@ -19,6 +19,20 @@ function api() {
 }
 
 describe("Nueva nota", () => {
+  it("does not show the form when the subscription does not allow the note", async () => {
+    api();
+    route.pathname = "/documents/debit-notes/new";
+    const { unmount } = renderWithTenant(<NuevaNotaDebitoPage />, { subscription: subscription({ modules: ["INVOICE", "CREDIT_NOTE"] }) });
+    expect(screen.getByText(/no incluye este tipo de comprobante/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Nueva nota de débito" })).not.toBeInTheDocument();
+    unmount();
+
+    renderWithTenant(<NuevaNotaCreditoPage />, { subscription: subscription({ status: "CANCELLED", active: false }) });
+    expect(screen.getByText(/no esté activa no se pueden emitir/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Emitir nota de crédito" })).not.toBeInTheDocument();
+  });
+
+
   it("issues a credit note from its own submodule", async () => {
     api();
     route.pathname = "/documents/credit-notes/new";

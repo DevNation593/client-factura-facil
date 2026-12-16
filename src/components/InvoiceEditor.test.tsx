@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { listDrafts, newDraft, saveDraft } from "@/lib/drafts";
 import { json, problem, stubApi } from "@/test/api";
 import { route, router } from "@/test/navigation";
-import { renderWithTenant, TENANT_ID } from "@/test/render";
+import { renderWithTenant, subscription, TENANT_ID } from "@/test/render";
 
 import { NewInvoice } from "./InvoiceEditor";
 
@@ -78,6 +78,12 @@ async function fillInvoice() {
 describe("Nueva factura", () => {
   afterEach(() => {
     productSearch = undefined;
+  });
+
+  it("does not open the editor when the subscription does not include invoices", () => {
+    renderWithTenant(<NewInvoice embedded />, { subscription: subscription({ modules: ["CREDIT_NOTE"] }) });
+    expect(screen.getByText(/no incluye este tipo de comprobante/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Emitir/ })).not.toBeInTheDocument();
   });
 
   it("updates the preview as lines change", async () => {

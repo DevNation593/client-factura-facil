@@ -25,6 +25,7 @@ import { loadIssuer } from "@/lib/issuer";
 import { chosenPaymentMethod, offeredPaymentMethods } from "@/lib/paymentMethods";
 import { termFields, validTerm } from "@/lib/paymentTerm";
 import { loginUrl } from "@/lib/sessionNavigation";
+import { issueBlockedReason, useSubscription } from "@/lib/subscriptionContext";
 import { canBill, useTenant } from "@/lib/tenantContext";
 import { useApi } from "@/lib/useApi";
 
@@ -52,12 +53,17 @@ function fieldLabel(field: string): string {
  */
 export function NewInvoice({ embedded = false }: { embedded?: boolean }) {
   const { active } = useTenant();
+  const subscription = useSubscription();
   const draftId = useSearchParams().get("borrador");
   if (!active) {
     return <NoTenant />;
   }
   if (!canBill(active)) {
     return <Notice>Su rol en esta empresa no permite emitir facturas.</Notice>;
+  }
+  const blocked = issueBlockedReason(subscription, "01");
+  if (blocked) {
+    return <Notice kind="warning">{blocked}</Notice>;
   }
   return <Editor key={`${active.id}:${draftId ?? ""}`} tenantId={active.id} draftId={draftId} embedded={embedded} />;
 }

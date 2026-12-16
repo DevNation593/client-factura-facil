@@ -43,3 +43,13 @@ export function describeStatus(code: string): { label: string; tone: string } {
 export function orderedModules(modules: readonly string[]): Submodule[] {
   return SUBMODULES.filter((module) => modules.includes(module.code)).map((module) => module.code);
 }
+
+/** El submódulo de cada tipo de comprobante del SRI. */
+export const MODULE_OF_DOCUMENT_TYPE: Record<string, Submodule> = {
+  "01": "INVOICE",
+  "03": "PURCHASE_SETTLEMENT",
+  "04": "CREDIT_NOTE",
+  "05": "DEBIT_NOTE",
+  "06": "DELIVERY_GUIDE",
+  "07": "WITHHOLDING",
+};

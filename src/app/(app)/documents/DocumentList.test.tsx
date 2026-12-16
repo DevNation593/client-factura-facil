@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json, stubApi } from "@/test/api";
 import { route } from "@/test/navigation";
-import { renderWithTenant } from "@/test/render";
+import { renderWithTenant, subscription } from "@/test/render";
 
 import { DocumentList } from "./DocumentList";
 
@@ -106,6 +106,29 @@ describe("Listado de un tipo de comprobante", () => {
     expect(screen.queryByRole("button", { name: "Nueva factura" })).not.toBeInTheDocument();
     // Sin nada que emitir, una sola pestaña no hace falta.
     expect(screen.queryByRole("navigation", { name: "Facturas" })).not.toBeInTheDocument();
+  });
+
+  it("does not offer to issue what the subscription leaves out, and says why", async () => {
+    stubApi({ "GET /documents": () => page([]) });
+    route.pathname = "/documents/invoices";
+    renderWithTenant(<DocumentList type="01" />, { subscription: subscription({ modules: ["CREDIT_NOTE"] }) });
+
+    expect(await screen.findByText("Aún no se ha emitido ninguna factura.")).toBeInTheDocument();
+    expect(screen.getByText(/no incluye este tipo de comprobante/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva factura" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Nueva factura" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Facturas" })).not.toBeInTheDocument();
+  });
+
+  it("with the subscription inactive lists what was issued but offers nothing to issue", async () => {
+    stubApi({ "GET /documents": () => page([summary(1, "AUTHORIZED")]) });
+    route.pathname = "/documents/invoices";
+    renderWithTenant(<DocumentList type="01" />, { subscription: subscription({ status: "SUSPENDED", active: false }) });
+
+    expect(await screen.findByText("Cliente 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nueva factura" })).not.toBeInTheDocument();
+    // El aviso de la suscripción lo pone el marco de la aplicación, no cada lista.
+    expect(screen.queryByText(/no incluye este tipo/)).not.toBeInTheDocument();
   });
 
   it("leads each note to its own issuing tab", async () => {
