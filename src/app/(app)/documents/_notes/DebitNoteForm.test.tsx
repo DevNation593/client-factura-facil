@@ -53,6 +53,8 @@ function api(issue: Parameters<typeof stubApi>[0][string] = () => json(202, ISSU
     "GET /catalogs/payment-methods": () =>
       json(200, [
         { code: "01", name: "SIN UTILIZACION DEL SISTEMA FINANCIERO", validFrom: "2013-01-01" },
+        { code: "19", name: "TARJETA DE CRÉDITO", validFrom: "2016-06-01" },
+        // Del catálogo, pero no se ofrece.
         { code: "20", name: "OTROS CON UTILIZACIÓN DEL SISTEMA FINANCIERO", validFrom: "2016-06-01" },
       ]),
     "POST /debit-notes": issue,
@@ -120,7 +122,8 @@ describe("Nota de débito", () => {
     await userEvent.click(screen.getByRole("button", { name: "Agregar motivo" }));
     await fillReason(2, "Gastos de cobranza", "3.00");
     await userEvent.selectOptions(screen.getByLabelText("Tarifa de IVA del motivo 2"), "0");
-    await userEvent.selectOptions(screen.getByLabelText("Forma de pago"), "20");
+    expect(screen.queryByRole("option", { name: /Otros con utilización/ })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Forma de pago"), "19");
 
     await userEvent.dblClick(emitButton());
 
@@ -137,7 +140,7 @@ describe("Nota de débito", () => {
         { reason: "Intereses de mora", value: "10.00", ivaRateCode: "4" },
         { reason: "Gastos de cobranza", value: "3.00", ivaRateCode: "0" },
       ],
-      payments: [{ methodCode: "20", amount: "14.50" }],
+      payments: [{ methodCode: "19", amount: "14.50" }],
     });
   });
 

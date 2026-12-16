@@ -71,6 +71,66 @@ describe("AppShell", () => {
     expect(within(nav).queryByRole("link", { name: /^Nueva/ })).not.toBeInTheDocument();
   });
 
+  it("lists only the document submodules the company's subscription includes", async () => {
+    route.pathname = "/documents/invoices";
+    stubApi({
+      "GET /tenants": () => json(200, [TENANT]),
+      "GET /tenants/current/subscription": () =>
+        json(200, { plan: "SME", status: "ACTIVE", validUntil: null, active: true, modules: ["INVOICE", "WITHHOLDING"], documentsUsed: 3, documentsQuota: 1500 }),
+    });
+    render(
+      <AppShell userName="Ana Pérez">
+        <p>contenido</p>
+      </AppShell>,
+    );
+
+    const nav = await screen.findByRole("navigation", { name: "Secciones" });
+    await waitFor(() => expect(within(nav).queryByRole("link", { name: "Notas de crédito" })).not.toBeInTheDocument());
+    const documents = within(nav).getAllByRole("group")[0]!;
+    expect(within(documents).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/documents/invoices",
+      "/documents/withholdings",
+    ]);
+    // Lo demás no depende de la suscripción.
+    expect(within(nav).getByRole("link", { name: "Clientes" })).toBeInTheDocument();
+    expect(screen.queryByText(/no está activa/)).not.toBeInTheDocument();
+  });
+
+  it("warns over every screen when the subscription is not active", async () => {
+    route.pathname = "/catalogs/customers";
+    const api = stubApi({
+      "GET /tenants": () => json(200, [TENANT]),
+      "GET /tenants/current/subscription": () =>
+        json(200, { plan: "FREE", status: "ACTIVE", validUntil: "2026-01-31", active: false, modules: ["INVOICE"], documentsUsed: 0, documentsQuota: 50 }),
+    });
+    render(
+      <AppShell userName="Ana Pérez">
+        <p>contenido</p>
+      </AppShell>,
+    );
+
+    expect(await screen.findByText(/La suscripción de esta empresa no está activa/)).toBeInTheDocument();
+    expect(screen.getByText("contenido")).toBeInTheDocument();
+    // La pide con la empresa activa.
+    expect(api.to("GET", "/tenants/current/subscription")[0]?.headers.get("X-Tenant-Id")).toBe(TENANT.id);
+  });
+
+  it("does not hide anything if the subscription cannot be read", async () => {
+    route.pathname = "/documents/invoices";
+    stubApi({
+      "GET /tenants": () => json(200, [TENANT]),
+      "GET /tenants/current/subscription": () => json(500, { status: 500, errorCode: "INTERNAL_ERROR", correlationId: "x" }),
+    });
+    render(
+      <AppShell userName="Ana Pérez">
+        <p>contenido</p>
+      </AppShell>,
+    );
+    await screen.findByText("Comercial Andina");
+    expect(screen.getByRole("link", { name: "Notas de débito" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Retenciones" })).toBeInTheDocument();
+  });
+
   it("offers the integrations to whoever manages the company", async () => {
     route.pathname = "/settings/integrations";
     stubApi({ "GET /tenants": () => json(200, [{ ...TENANT, role: "ADMIN" }]) });

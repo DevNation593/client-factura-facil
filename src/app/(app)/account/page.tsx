@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 import { api, unwrap } from "@/api/client";
@@ -32,6 +33,13 @@ export default function CuentaPage() {
         <h1>Mi cuenta</h1>
       </div>
       <ErrorNotice error={me.error} />
+      {me.data?.platformAdmin === true ? (
+        <p>
+          <Link className="btn" href="/admin">
+            Panel de administración
+          </Link>
+        </p>
+      ) : null}
       {me.data ? (
         <dl className="facts">
           <dt>Correo</dt>

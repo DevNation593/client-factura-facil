@@ -57,37 +57,11 @@
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --papel: #0b1120;
-    --superficie: #131b2e;
-    --papel-hundido: #1a2339;
-    --tinta: #e7ecf6;
-    --tinta-suave: #a1acc3;
-    --pauta: #243050;
-    --pauta-fuerte: #34405f;
-    --borde-control: #5f6c8d;
-    --sello: #8f97ff;
-    --sello-fuerte: #a9afff;
-    --sello-tenue: #222a57;
-    --sobre-sello: #0b1120;
-    --anillo: rgb(143 151 255 / 35%);
-    --verde: #4cc9a0;
-    --verde-tenue: #12322b;
-    --ambar: #f0b45a;
-    --ambar-tenue: #3a2a12;
-    --rojo: #ff7b8a;
-    --rojo-tenue: #3d1820;
-    --copia: #4a3f12;
-    --riel: #0e1528;
-    --riel-borde: #1f2945;
-    --sombra-1: 0 1px 2px rgb(0 0 0 / 40%);
-    --sombra-2: 0 2px 4px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 40%);
-    --sombra-3: 0 2px 6px rgb(0 0 0 / 35%), 0 16px 40px rgb(0 0 0 / 55%);
-    --sombra-sello: 0 1px 2px rgb(0 0 0 / 40%), 0 4px 14px rgb(143 151 255 / 22%);
-  }
-}
+/*
+ * Una sola paleta, la clara, en la portada, la aplicación y el panel de administración: la portada
+ * (con su factura de papel) solo existe en claro, y la aplicación seguía el modo oscuro del sistema,
+ * así que al pasar de una a otra cambiaban los colores.
+ */
 
 /* Lo que se diseñó solo en claro (la portada, con su factura de papel) se queda en claro. */
 .tema-claro {
@@ -1188,6 +1162,27 @@ input[type="radio"] {
   width: 1.25rem;
 }
 
+/* Volver a la portada desde las pantallas sin sesión. */
+.gate-back {
+  font-size: 0.875rem;
+  margin: 0 0 1rem;
+}
+
+.gate-back a {
+  color: var(--tinta-suave);
+  text-decoration: none;
+}
+
+.gate-back a:hover {
+  color: var(--tinta);
+  text-decoration: underline;
+}
+
+.gate-brand a {
+  color: inherit;
+  text-decoration: none;
+}
+
 .gate-links {
   display: flex;
   flex-wrap: wrap;
@@ -1459,4 +1454,105 @@ code {
   background: var(--superficie);
   box-shadow: var(--sombra-1);
   color: var(--sello);
+}
+
+/* Ventanas (crear un cliente, un producto, una factura, editar una suscripción): un panel que flota
+   sobre la página, con el fondo atenuado. */
+.modal {
+  background: var(--superficie);
+  border: 1px solid var(--pauta);
+  border-radius: var(--radio-panel);
+  box-shadow: var(--sombra-3);
+  color: var(--tinta);
+  max-height: calc(100vh - 2rem);
+  max-width: min(42rem, calc(100vw - 2rem));
+  overflow: auto;
+  padding: 0;
+  width: 100%;
+}
+
+.modal-wide {
+  max-width: min(74rem, calc(100vw - 2rem));
+}
+
+.modal::backdrop {
+  background: rgb(15 26 51 / 45%);
+}
+
+.modal-head {
+  align-items: center;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--pauta);
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 1rem 1.5rem;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.modal-head h2 {
+  margin: 0;
+}
+
+.modal-close {
+  background: none;
+  border: 0;
+  border-radius: var(--radio-control);
+  color: var(--tinta-suave);
+  cursor: pointer;
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  padding: 0.25rem 0.5rem;
+}
+
+.modal-close:hover {
+  background: var(--papel-hundido);
+  color: var(--tinta);
+}
+
+.modal-body {
+  padding: 1rem 1.5rem 1.5rem;
+}
+
+/* Dentro de la ventana, el formulario no es otro panel. */
+.modal-body .form {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  max-width: none;
+  padding: 0;
+}
+
+/* Panel de administración: el mismo menú, con una marca que dice dónde se está. */
+.rail-company .rail-admin {
+  background: var(--sello);
+  border-radius: 999px;
+  color: var(--sobre-sello);
+  font-size: 0.7rem;
+  font-weight: 600;
+  justify-self: start;
+  letter-spacing: 0.04em;
+  padding: 0.05rem 0.5rem;
+  text-transform: uppercase;
+}
+
+.module-grid {
+  display: grid;
+  gap: 0.5rem 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.pill {
+  background: var(--sello-tenue);
+  border-radius: 999px;
+  color: var(--sello-fuerte);
+  display: inline-block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin: 0 0.25rem 0.25rem 0;
+  padding: 0.05rem 0.6rem;
+  white-space: nowrap;
 }

@@ -4,12 +4,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
+import { DOCUMENT_SUBMODULES } from "@/lib/documentTypes";
 import { MODULES } from "@/lib/modules";
 import { ROLE_LABELS } from "@/lib/roles";
 import { sessionNavigation } from "@/lib/sessionNavigation";
+import { includesDocumentType, INACTIVE_MESSAGE, SubscriptionProvider, useSubscription } from "@/lib/subscriptionContext";
 import { canWrite, TenantProvider, useTenant } from "@/lib/tenantContext";
 
 import { Icon, type IconName } from "./Icon";
+import { Notice } from "./Notice";
 
 /** El icono de cada sección del menú, por su dirección. */
 const NAV_ICONS: Record<string, IconName> = {
@@ -28,6 +31,9 @@ const NAV_ICONS: Record<string, IconName> = {
   "/account": "user",
 };
 
+/** El tipo de comprobante de cada submódulo de "Comprobantes", por su dirección. */
+const DOCUMENT_TYPE_BY_HREF: Record<string, string> = Object.fromEntries(DOCUMENT_SUBMODULES.map((entry) => [entry.href, entry.code]));
+
 function NavLink({ href, children }: { href: string; children: ReactNode }) {
   const pathname = usePathname();
   const current = pathname === href || pathname.startsWith(`${href}/`);
@@ -42,6 +48,7 @@ function NavLink({ href, children }: { href: string; children: ReactNode }) {
 
 function Rail({ userName }: { userName: string | null }) {
   const { active, tenants, loading } = useTenant();
+  const subscription = useSubscription();
   const pathname = usePathname();
   const [leaving, setLeaving] = useState(false);
   /** En el teléfono, si el menú está abierto. Al ir a otra pantalla se cierra, y no vuelve a abrirse solo al regresar. */
@@ -118,6 +125,11 @@ function Rail({ userName }: { userName: string | null }) {
               </span>
               {entry.submodules
                 .filter((submodule) => submodule.access !== "write" || canWrite(active))
+                // De los comprobantes, solo los submódulos que incluye la suscripción de la empresa.
+                .filter((submodule) => {
+                  const type = DOCUMENT_TYPE_BY_HREF[submodule.href];
+                  return type === undefined || includesDocumentType(subscription, type);
+                })
                 .map((submodule) => (
                   <NavLink key={submodule.href} href={submodule.href}>
                     {submodule.title}
@@ -146,14 +158,26 @@ export function AppShell({ userName, children }: { userName: string | null; chil
   const pathname = usePathname();
   return (
     <TenantProvider>
-      <div className="shell">
-        <Rail userName={userName} />
-        <main className="sheet">
-          <div className="sheet-body" key={pathname}>
-            {children}
-          </div>
-        </main>
-      </div>
+      <SubscriptionProvider>
+        <div className="shell">
+          <Rail userName={userName} />
+          <main className="sheet">
+            <div className="sheet-body" key={pathname}>
+              <InactiveSubscription />
+              {children}
+            </div>
+          </main>
+        </div>
+      </SubscriptionProvider>
     </TenantProvider>
   );
+}
+
+/** Sobre cada pantalla, si la suscripción de la empresa activa no deja emitir. */
+function InactiveSubscription() {
+  const subscription = useSubscription();
+  if (subscription === null || subscription.active) {
+    return null;
+  }
+  return <Notice kind="warning">{INACTIVE_MESSAGE}</Notice>;
 }
