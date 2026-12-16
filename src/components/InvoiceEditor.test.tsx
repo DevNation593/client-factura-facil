@@ -1,13 +1,13 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { listDrafts, newDraft, saveDraft } from "@/lib/drafts";
 import { json, problem, stubApi } from "@/test/api";
 import { route, router } from "@/test/navigation";
-import { renderWithTenant, TENANT_ID } from "@/test/render";
+import { renderWithTenant, subscription, TENANT_ID } from "@/test/render";
 
-import NuevaFacturaPage from "./page";
+import { NewInvoice } from "./InvoiceEditor";
 
 const TAXPAYER = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ruc: "1790012345001", legalName: "Comercial Andina S.A.", headOfficeAddress: "Quito", defaultEnvironment: "1" };
 const ESTABLISHMENT = { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", taxpayerId: TAXPAYER.id, code: "001", address: "Quito" };
@@ -55,8 +55,10 @@ function routes(issue: Handler): Parameters<typeof stubApi>[0] {
     "GET /catalogs/payment-methods": () =>
       json(200, [
         // Como los da el catálogo real (ficha técnica, tabla 24): en mayúsculas y alguno sin tilde.
-        { code: "20", name: "OTROS CON UTILIZACIÓN DEL SISTEMA FINANCIERO", validFrom: "2016-06-01" },
         { code: "01", name: "SIN UTILIZACION DEL SISTEMA FINANCIERO", validFrom: "2013-01-01" },
+        { code: "16", name: "TARJETA DE DÉBITO", validFrom: "2016-06-01" },
+        { code: "19", name: "TARJETA DE CRÉDITO", validFrom: "2016-06-01" },
+        { code: "20", name: "OTROS CON UTILIZACIÓN DEL SISTEMA FINANCIERO", validFrom: "2016-06-01" },
       ]),
     "POST /invoices": issue,
   };
@@ -78,9 +80,15 @@ describe("Nueva factura", () => {
     productSearch = undefined;
   });
 
+  it("does not open the editor when the subscription does not include invoices", () => {
+    renderWithTenant(<NewInvoice embedded />, { subscription: subscription({ modules: ["CREDIT_NOTE"] }) });
+    expect(screen.getByText(/no incluye este tipo de comprobante/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Emitir/ })).not.toBeInTheDocument();
+  });
+
   it("updates the preview as lines change", async () => {
     api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
 
     expect(screen.getByLabelText("Precio unitario de la línea 1")).toHaveValue("10.00");
@@ -108,7 +116,7 @@ describe("Nueva factura", () => {
 
   it("does not let the user issue while the payment differs from the total", async () => {
     const stub = api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
 
     const amount = screen.getByLabelText("Importe pagado");
@@ -128,7 +136,7 @@ describe("Nueva factura", () => {
   it("issues once, with the draft's idempotency key, even on a double click", async () => {
     let release: (response: Response) => void = () => {};
     const stub = api(() => new Promise<Response>((resolve) => (release = resolve)));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
     await waitFor(() => expect(listDrafts(TENANT_ID)).toHaveLength(1));
     const key = listDrafts(TENANT_ID)[0]!.idempotencyKey;
@@ -152,13 +160,13 @@ describe("Nueva factura", () => {
       emissionPointCode: "002",
       customerId: CUSTOMER.id,
       lines: [{ productId: SERVICE.id, quantity: "2", unitPrice: "10.00", discount: "0.00" }],
-      payments: [{ methodCode: "20", amount: "23.00" }],
+      payments: [{ methodCode: "01", amount: "23.00" }],
     });
   });
 
   it("sends the payment term with its unit, and nothing when it is empty", async () => {
     const stub = api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
 
     await userEvent.type(screen.getByLabelText("Plazo"), "30");
@@ -167,13 +175,13 @@ describe("Nueva factura", () => {
 
     await waitFor(() => expect(stub.to("POST", "/invoices")).toHaveLength(1));
     expect((stub.to("POST", "/invoices")[0]?.body as { payments: unknown[] }).payments).toEqual([
-      { methodCode: "20", amount: "23.00", term: "30", timeUnit: "meses" },
+      { methodCode: "01", amount: "23.00", term: "30", timeUnit: "meses" },
     ]);
   });
 
   it("does not issue with a payment term that is not a number", async () => {
     const stub = api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
 
     await userEvent.type(screen.getByLabelText("Plazo"), "treinta");
@@ -184,9 +192,46 @@ describe("Nueva factura", () => {
     expect(stub.to("POST", "/invoices")).toHaveLength(0);
   });
 
+  it("offers only debit card, credit card and no financial system, the last one chosen", async () => {
+    api(() => json(202, ISSUED));
+    renderWithTenant(<NewInvoice />);
+
+    const method = await screen.findByLabelText("Forma de pago");
+    await screen.findByRole("option", { name: "Tarjeta de débito" });
+    expect([...(method as HTMLSelectElement).options].map((option) => option.textContent)).toEqual([
+      "Tarjeta de débito",
+      "Tarjeta de crédito",
+      "Sin utilización del sistema financiero",
+    ]);
+    expect(method).toHaveValue("01");
+  });
+
+  it("registers a new customer without leaving the invoice and chooses it", async () => {
+    const created = { id: "12121212-1212-4121-8121-121212121212", idType: "05", idNumber: "0912345678", name: "Pedro Gómez", email: null };
+    const stub = stubApi({
+      ...routes(() => json(202, ISSUED)),
+      "GET /catalogs/identification-types": () => json(200, [{ code: "05", name: "CÉDULA" }]),
+      "POST /customers": () => json(201, created),
+    });
+    renderWithTenant(<NewInvoice />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Nuevo cliente" }));
+    const dialog = screen.getByRole("dialog", { name: "Nuevo cliente" });
+    await within(dialog).findByRole("option", { name: "Cédula" });
+    await userEvent.type(within(dialog).getByLabelText("Número de identificación"), "0912345678");
+    await userEvent.type(within(dialog).getByLabelText("Nombre o razón social"), "Pedro Gómez");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Registrar cliente" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("combobox", { name: "Cliente" })).toHaveValue("Pedro Gómez (0912345678)");
+    // Registrar el cliente no emite la factura.
+    expect(stub.to("POST", "/invoices")).toHaveLength(0);
+    await waitFor(() => expect(listDrafts(TENANT_ID)[0]?.customerId).toBe(created.id));
+  });
+
   it("removes the draft and opens the document once issued", async () => {
     api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
     await waitFor(() => expect(listDrafts(TENANT_ID)).toHaveLength(1));
 
@@ -201,7 +246,7 @@ describe("Nueva factura", () => {
 
   it("keeps the draft and explains when the server rejects the invoice", async () => {
     const stub = api(() => problem(422, "FINAL_CONSUMER_LIMIT_EXCEEDED"));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
 
     await userEvent.click(screen.getByRole("button", { name: "Emitir factura" }));
@@ -218,7 +263,7 @@ describe("Nueva factura", () => {
 
   it("keeps the draft when the session expired and offers to sign in again", async () => {
     api(() => problem(401, "UNAUTHENTICATED"));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
 
     await userEvent.click(screen.getByRole("button", { name: "Emitir factura" }));
@@ -232,7 +277,7 @@ describe("Nueva factura", () => {
 
   it("warns when a retry would issue different content under the same key", async () => {
     api(() => problem(409, "IDEMPOTENCY_KEY_REUSED"));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
 
     await userEvent.click(screen.getByRole("button", { name: "Emitir factura" }));
@@ -251,7 +296,7 @@ describe("Nueva factura", () => {
     saveDraft(TENANT_ID, draft);
     route.search = `?borrador=${draft.id}`;
     const stub = api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
 
     expect(await screen.findByLabelText("Cantidad de la línea 1")).toHaveValue("3");
     await waitFor(() => expect(screen.getByTestId("total")).toHaveTextContent("34.50"));
@@ -267,7 +312,7 @@ describe("Nueva factura", () => {
     saveDraft(TENANT_ID, draft);
     route.search = `?borrador=${draft.id}`;
     api(() => json(202, ISSUED));
-    const { unmount } = renderWithTenant(<NuevaFacturaPage />);
+    const { unmount } = renderWithTenant(<NewInvoice />);
 
     fireEvent.change(await screen.findByLabelText("Cantidad de la línea 1"), { target: { value: "2" } });
     // Sale enseguida, sin esperar los 400 ms del guardado: por ejemplo, a «Ver borradores».
@@ -281,7 +326,7 @@ describe("Nueva factura", () => {
     saveDraft(TENANT_ID, draft);
     route.search = `?borrador=${draft.id}`;
     api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
 
     fireEvent.change(await screen.findByLabelText("Cantidad de la línea 1"), { target: { value: "2" } });
     fireEvent(window, new Event("pagehide"));
@@ -291,7 +336,7 @@ describe("Nueva factura", () => {
 
   it("does not bring back the draft of an issued invoice when leaving", async () => {
     api(() => json(202, ISSUED));
-    const { unmount } = renderWithTenant(<NuevaFacturaPage />);
+    const { unmount } = renderWithTenant(<NewInvoice />);
     await fillInvoice();
     await waitFor(() => expect(screen.getByRole("button", { name: "Emitir factura" })).toBeEnabled());
     fireEvent.change(screen.getByLabelText("Cantidad de la línea 1"), { target: { value: "3" } });
@@ -307,7 +352,7 @@ describe("Nueva factura", () => {
     const SCREW = { id: "12121212-1212-4121-8121-121212121212", sku: "TOR-900", name: "Tornillo hexagonal", unitPrice: "0.25", ivaRateCode: "4" };
     const stub = api(() => json(202, ISSUED));
     stubProducts(stub, (q) => (q === "tornillo" ? [SCREW] : [SERVICE, BOOK]));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await userEvent.click(await screen.findByRole("combobox", { name: "Cliente" }));
     await userEvent.click(await screen.findByRole("option", { name: /María Pérez/ }));
     expect(screen.queryByRole("option", { name: /Tornillo/ })).not.toBeInTheDocument();
@@ -339,7 +384,7 @@ describe("Nueva factura", () => {
         return json(200, { items, page: 0, size: 20, total: items.length });
       },
     });
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     const picker = await screen.findByRole("combobox", { name: "Cliente" });
     expect(screen.queryByLabelText("Buscar cliente")).not.toBeInTheDocument();
     await userEvent.click(picker);
@@ -353,7 +398,7 @@ describe("Nueva factura", () => {
   it("searches independently inside each product chooser", async () => {
     const stub = api(() => json(202, ISSUED));
     stubProducts(stub, (q) => q === "lib" ? [BOOK] : [SERVICE]);
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     const first = await screen.findByRole("combobox", { name: "Producto de la línea 1" });
     await userEvent.click(first);
     await userEvent.click(await screen.findByRole("option", { name: /Servicio de consultoría/ }));
@@ -371,7 +416,7 @@ describe("Nueva factura", () => {
 
   it("chooses a product with the keyboard inside the same control", async () => {
     api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     const picker = await screen.findByRole("combobox", { name: "Producto de la línea 1" });
     await userEvent.click(picker);
     await screen.findByRole("option", { name: /Servicio de consultoría/ });
@@ -383,7 +428,7 @@ describe("Nueva factura", () => {
 
   it("does not issue the invoice when Enter is pressed while searching", async () => {
     const stub = api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
     const picker = screen.getByRole("combobox", { name: "Producto de la línea 1" });
     await userEvent.click(picker);
@@ -395,7 +440,7 @@ describe("Nueva factura", () => {
 
   it("clears the chosen customer when another customer search starts", async () => {
     const stub = api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
     const picker = screen.getByRole("combobox", { name: "Cliente" });
     await userEvent.click(picker);
@@ -409,7 +454,7 @@ describe("Nueva factura", () => {
 
   it("clears the chosen product and its price when another product search starts", async () => {
     const stub = api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
     const picker = screen.getByRole("combobox", { name: "Producto de la línea 1" });
     await userEvent.click(picker);
@@ -433,7 +478,7 @@ describe("Nueva factura", () => {
     saveDraft(TENANT_ID, draft);
     route.search = `?borrador=${draft.id}`;
     stubApi({ ...routes(() => json(202, ISSUED)), "GET /products/:id": () => json(200, SCREW) });
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
 
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Producto de la línea 1" })).toHaveValue("Tornillo hexagonal (TOR-900)"));
     await waitFor(() => expect(screen.getByTestId("total")).toHaveTextContent("28.75"));
@@ -442,7 +487,7 @@ describe("Nueva factura", () => {
 
   it("sends amounts without the spaces a paste may bring", async () => {
     const stub = api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
     await userEvent.type(screen.getByLabelText("Cantidad de la línea 1"), " ");
     await userEvent.type(screen.getByLabelText("Descuento de la línea 1"), " ");
@@ -462,7 +507,7 @@ describe("Nueva factura", () => {
         { field: "payments[0].amount", message: "no es un importe válido" },
       ]),
     );
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
 
     await userEvent.click(screen.getByRole("button", { name: "Emitir factura" }));
@@ -474,7 +519,7 @@ describe("Nueva factura", () => {
 
   it("says what is missing while the invoice cannot be issued yet", async () => {
     api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     const button = await screen.findByRole("button", { name: "Emitir factura" });
 
     expect(button).toBeDisabled();
@@ -492,7 +537,7 @@ describe("Nueva factura", () => {
     saveDraft(TENANT_ID, draft);
     route.search = `?borrador=${draft.id}`;
     stubApi({ ...routes(() => json(202, ISSUED)), "GET /customers": () => problem(401, "UNAUTHENTICATED") });
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
 
     await userEvent.click(await screen.findByRole("combobox", { name: "Cliente" }));
     const link = await screen.findByRole("link", { name: "Iniciar sesión" });
@@ -511,7 +556,7 @@ describe("Nueva factura", () => {
     saveDraft(TENANT_ID, draft);
     route.search = `?borrador=${draft.id}`;
     const stub = api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
 
     expect(await screen.findByRole("link", { name: "un comprobante que el SRI rechazó" })).toHaveAttribute("href", `/documents/${REJECTED}`);
     await waitFor(() => expect(screen.getByRole("button", { name: "Emitir factura" })).toBeEnabled());
@@ -523,7 +568,7 @@ describe("Nueva factura", () => {
 
   it("sends no replacement for an ordinary invoice", async () => {
     const stub = api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
     await fillInvoice();
 
     await userEvent.click(screen.getByRole("button", { name: "Emitir factura" }));
@@ -537,7 +582,7 @@ describe("Nueva factura", () => {
       saveDraft(TENANT_ID, newDraft());
     }
     api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />);
+    renderWithTenant(<NewInvoice />);
 
     await fillInvoice();
 
@@ -549,7 +594,7 @@ describe("Nueva factura", () => {
 
   it("is not offered to a role that cannot issue", () => {
     api(() => json(202, ISSUED));
-    renderWithTenant(<NuevaFacturaPage />, { role: "AUDITOR" });
+    renderWithTenant(<NewInvoice />, { role: "AUDITOR" });
 
     expect(screen.getByText("Su rol en esta empresa no permite emitir facturas.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Emitir factura" })).not.toBeInTheDocument();

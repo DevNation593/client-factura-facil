@@ -45,6 +45,8 @@ export function CatalogPicker<T extends Item>({
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
   const [position, setPosition] = useState({ top: 0, left: 0, width: 0 });
+  /** Dónde se pinta la lista: dentro de la ventana en la que está el campo, o al final del documento. */
+  const [host, setHost] = useState<Element | null>(null);
   const searched = useDebounced(query.trim(), 300);
   const items = useApi(() => open ? load(searched) : Promise.resolve([]), [tenantId, open, searched]);
   const searching = query.trim() !== searched || items.loading;
@@ -55,6 +57,8 @@ export function CatalogPicker<T extends Item>({
       return;
     }
     function place() {
+      // Fuera de la ventana, la lista quedaría tapada por su fondo.
+      setHost(input.current?.closest("dialog") ?? document.body);
       const rect = input.current?.getBoundingClientRect();
       if (rect) {
         const above = window.innerHeight - rect.bottom < 220 && rect.top > window.innerHeight - rect.bottom;
@@ -126,7 +130,7 @@ export function CatalogPicker<T extends Item>({
           }
         }}
       />
-      {open && typeof document !== "undefined" ? createPortal(
+      {open && host ? createPortal(
         <div className="catalog-options" style={position}>
           <div id={listId} role="listbox" aria-label={ariaLabel ?? placeholder}>
             {searching ? <p className="field-hint">Buscando…</p> : choices.length === 0 ? <p className="field-hint">No hay coincidencias.</p> : null}
@@ -147,7 +151,7 @@ export function CatalogPicker<T extends Item>({
           </div>
           <ErrorNotice error={items.error} returnTo={returnTo} />
         </div>,
-        document.body,
+        host,
       ) : null}
     </>
   );

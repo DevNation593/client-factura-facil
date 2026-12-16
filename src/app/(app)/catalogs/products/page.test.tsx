@@ -33,6 +33,8 @@ describe("Productos", () => {
     renderWithTenant(<ProductosPage />);
     expect(await screen.findByText("Aún no hay productos.")).toBeInTheDocument();
 
+    await userEvent.click(screen.getByRole("button", { name: "Nuevo producto" }));
+    expect(screen.getByRole("dialog", { name: "Nuevo producto" })).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Código"), "SRV-001");
     await userEvent.type(screen.getByLabelText("Nombre"), "Servicio de consultoría");
     await userEvent.type(screen.getByLabelText("Precio unitario sin IVA"), "10");
@@ -45,6 +47,8 @@ describe("Productos", () => {
     expect(await screen.findByRole("cell", { name: "15%" })).toBeInTheDocument();
     // Sin ceros de más.
     expect(screen.getByRole("cell", { name: "10.00" })).toBeInTheDocument();
+    // Registrado, la ventana se cierra.
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("does not choose the tax rate for the user", async () => {
@@ -55,6 +59,7 @@ describe("Productos", () => {
     });
     renderWithTenant(<ProductosPage />);
     await screen.findByText("Aún no hay productos.");
+    await userEvent.click(screen.getByRole("button", { name: "Nuevo producto" }));
     const rate = await screen.findByLabelText("Tarifa de IVA");
     await screen.findByRole("option", { name: "15%" });
     expect(rate).toHaveValue("");
@@ -77,6 +82,7 @@ describe("Productos", () => {
     });
     renderWithTenant(<ProductosPage />);
     await screen.findByText("Aún no hay productos.");
+    await userEvent.click(screen.getByRole("button", { name: "Nuevo producto" }));
     await userEvent.type(screen.getByLabelText("Código"), "SRV-001");
     await userEvent.type(screen.getByLabelText("Nombre"), "Servicio");
     await userEvent.selectOptions(await screen.findByLabelText("Tarifa de IVA"), "15%");
@@ -107,6 +113,7 @@ describe("Productos", () => {
     renderWithTenant(<ProductosPage />);
     await screen.findByText("Aún no hay productos.");
 
+    await userEvent.click(screen.getByRole("button", { name: "Nuevo producto" }));
     await userEvent.type(screen.getByLabelText("Código"), "SRV-001");
     await userEvent.type(screen.getByLabelText("Nombre"), "Servicio");
     await userEvent.type(screen.getByLabelText("Precio unitario sin IVA"), "10");
@@ -136,7 +143,7 @@ describe("Productos", () => {
     renderWithTenant(<ProductosPage />, { role: "BILLER" });
 
     expect(await screen.findByText("Servicio de consultoría")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Registrar producto" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nuevo producto" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Editar a/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Eliminar a/ })).not.toBeInTheDocument();
   });
