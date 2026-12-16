@@ -14,13 +14,16 @@ const ANDINA = {
   tenantId: "11111111-1111-4111-8111-111111111111",
   tenantName: "Comercial Andina",
   ruc: "1790012345001",
-  ownerEmail: "ana@example.test",
+  accountEmail: "ana@example.test",
   plan: "SME",
   status: "ACTIVE",
   validUntil: "2027-06-30",
   modules: ["CREDIT_NOTE", "INVOICE"],
   documentsUsed: 120,
-  documentsQuota: 1500,
+  documentsQuota: 250,
+  companiesUsed: 2,
+  companiesLimit: 3,
+  updatedAt: "2026-12-01T10:00:00Z",
 };
 
 function page(items: unknown[], total = items.length) {
@@ -45,9 +48,22 @@ describe("Panel de administración", () => {
     expect(within(row).getByText("Pyme")).toBeInTheDocument();
     expect(within(row).getByText("Activa")).toBeInTheDocument();
     expect(within(row).getByText("30/06/2027")).toBeInTheDocument();
-    expect(within(row).getByText("120 / 1500")).toBeInTheDocument();
+    expect(within(row).getByText("120 de 250")).toBeInTheDocument();
+    expect(within(row).getByText("ana@example.test · 2 de 3 empresas")).toBeInTheDocument();
     // En el orden de la lista de submódulos, no en el que llegan.
     expect(within(row).getAllByText(/Facturación|Notas de crédito/).map((pill) => pill.textContent)).toEqual(["Facturación", "Notas de crédito"]);
+  });
+
+  it("shows the Empresa plan without a monthly limit", async () => {
+    stubApi({
+      "GET /auth/me": () => json(200, { ...ME, platformAdmin: true }),
+      "GET /admin/subscriptions": () => page([{ ...ANDINA, plan: "ENTERPRISE", documentsQuota: null, companiesUsed: 1, companiesLimit: 10 }]),
+    });
+    renderPanel();
+
+    const row = (await screen.findByText("Comercial Andina")).closest("tr")!;
+    expect(within(row).getByText("120 · sin límite")).toBeInTheDocument();
+    expect(within(row).getByText("ana@example.test · 1 de 10 empresas")).toBeInTheDocument();
   });
 
   it("assigns the modules a company uses", async () => {
@@ -64,13 +80,15 @@ describe("Panel de administración", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Editar la suscripción de Comercial Andina" }));
     const dialog = screen.getByRole("dialog", { name: "Editar suscripción" });
+    // El plan es de la cuenta: el formulario avisa que también cambia en su otra empresa.
+    expect(within(dialog).getByText(/cuenta ana@example.test y cambian también en su otra empresa/)).toBeInTheDocument();
     expect(within(dialog).getByRole("checkbox", { name: "Facturación" })).toBeChecked();
     expect(within(dialog).getByRole("checkbox", { name: "Retenciones" })).not.toBeChecked();
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Retenciones" }));
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Guías de remisión" }));
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Notas de crédito" }));
     await userEvent.selectOptions(within(dialog).getByLabelText("Estado"), "SUSPENDED");
-    expect(within(dialog).getByLabelText("Estado")).toHaveAccessibleDescription(/no puede emitir/);
+    expect(within(dialog).getByLabelText("Estado")).toHaveAccessibleDescription(/ninguna empresa de la cuenta puede emitir/);
     await userEvent.clear(within(dialog).getByLabelText("Vigente hasta"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Guardar cambios" }));
 

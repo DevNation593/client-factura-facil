@@ -17,7 +17,18 @@ import {
   type SubscriptionStatus,
 } from "@/lib/subscriptions";
 
-/** Plan, estado, vigencia y submódulos de la suscripción de una empresa. */
+/** « y cambian también en …» cuando la cuenta tiene más empresas que esta. */
+function otherCompanies(companies: number): string {
+  if (companies <= 1) {
+    return "";
+  }
+  return companies === 2 ? " y cambian también en su otra empresa" : ` y cambian también en sus otras ${companies - 1} empresas`;
+}
+
+/**
+ * Plan, estado y vigencia de la cuenta que paga la empresa (cambian para todas sus empresas) y submódulos
+ * de la empresa.
+ */
 export function SubscriptionForm({
   subscription,
   onSaved,
@@ -69,6 +80,10 @@ export function SubscriptionForm({
         {subscription.tenantName}
         {subscription.ruc ? ` · RUC ${subscription.ruc}` : ""}
       </p>
+      <p className="field-hint">
+        El plan, el estado y la vigencia son de la cuenta {subscription.accountEmail}
+        {otherCompanies(subscription.companiesUsed)}. Los submódulos son solo de esta empresa.
+      </p>
       <form className="form" onSubmit={submit} noValidate>
         <Field label="Plan" error={fieldErrors.plan}>
           <select value={plan} onChange={(event) => setPlan(event.target.value as SubscriptionPlan)}>
@@ -79,7 +94,7 @@ export function SubscriptionForm({
             ))}
           </select>
         </Field>
-        <Field label="Estado" error={fieldErrors.status} hint={inactive ? "Mientras esté así, la empresa no puede emitir." : undefined}>
+        <Field label="Estado" error={fieldErrors.status} hint={inactive ? "Mientras esté así, ninguna empresa de la cuenta puede emitir." : undefined}>
           <select value={status} onChange={(event) => setStatus(event.target.value as SubscriptionStatus)}>
             {STATUSES.map((option) => (
               <option key={option.code} value={option.code}>

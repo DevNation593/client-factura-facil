@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { api, unwrap } from "@/api/client";
@@ -18,11 +19,32 @@ const SubscriptionContext = createContext<TenantSubscription | null>(null);
 
 type Settled = { tenantId: string; subscription: TenantSubscription | null };
 
-/** Carga la suscripción de la empresa activa y la vuelve a cargar al cambiar de empresa. */
+/**
+ * Carga la suscripción de la empresa activa y la vuelve a cargar al cambiar de empresa, al pasar a otra
+ * pantalla y al volver a la pestaña: el consumo del mes cambia mientras se emite (y se renueva al empezar
+ * el mes), y el aviso de cupo tiene que reflejarlo. Mientras se vuelve a cargar se sigue mostrando la que
+ * se tenía, y si esa nueva lectura falla, también.
+ */
 export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const { active } = useTenant();
   const tenantId = active?.id ?? null;
+  const pathname = usePathname();
   const [settled, setSettled] = useState<Settled | null>(null);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    function revalidate() {
+      if (document.visibilityState === "visible") {
+        setRevision((current) => current + 1);
+      }
+    }
+    window.addEventListener("focus", revalidate);
+    document.addEventListener("visibilitychange", revalidate);
+    return () => {
+      window.removeEventListener("focus", revalidate);
+      document.removeEventListener("visibilitychange", revalidate);
+    };
+  }, []);
 
   useEffect(() => {
     if (tenantId === null) {
@@ -37,14 +59,14 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       },
       () => {
         if (live) {
-          setSettled({ tenantId, subscription: null });
+          setSettled((previous) => (previous !== null && previous.tenantId === tenantId ? previous : { tenantId, subscription: null }));
         }
       },
     );
     return () => {
       live = false;
     };
-  }, [tenantId]);
+  }, [tenantId, pathname, revision]);
 
   const subscription = settled !== null && settled.tenantId === tenantId ? settled.subscription : null;
   return <SubscriptionContext.Provider value={subscription}>{children}</SubscriptionContext.Provider>;
@@ -83,7 +105,7 @@ export function issueBlockedReason(subscription: TenantSubscription | null, type
     return MODULE_MISSING_MESSAGE;
   }
   if (subscription !== null && !subscription.active) {
-    return "Mientras la suscripción de esta empresa no esté activa no se pueden emitir comprobantes.";
+    return "Mientras la suscripción de su cuenta no esté activa no se pueden emitir comprobantes.";
   }
   return null;
 }
@@ -92,4 +114,9 @@ export const MODULE_MISSING_MESSAGE =
   "La suscripción de esta empresa no incluye este tipo de comprobante. Para habilitarlo, comuníquese con su proveedor.";
 
 export const INACTIVE_MESSAGE =
-  "La suscripción de esta empresa no está activa: puede consultar sus comprobantes, pero no emitir nuevos. Para reactivarla, comuníquese con su proveedor.";
+  "La suscripción de su cuenta no está activa: puede consultar sus comprobantes, pero no emitir nuevos. Para reactivarla, comuníquese con su proveedor.";
+
+/** Aviso cuando la cuenta llegó al cupo del mes (con el cupo, porque depende del plan). */
+export function quotaReachedMessage(quota: number): string {
+  return `Este mes ya se autorizaron los ${quota} comprobantes de su plan: no puede emitir más en producción hasta el mes siguiente o hasta subir de plan. En el ambiente de pruebas puede seguir emitiendo.`;
+}

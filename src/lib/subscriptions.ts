@@ -27,6 +27,16 @@ export const PLANS: { code: SubscriptionPlan; label: string }[] = [
 
 export const PLAN_LABELS: Record<string, string> = Object.fromEntries(PLANS.map((plan) => [plan.code, plan.label]));
 
+/** Lo usado del cupo del mes: «3 de 15», o «3 · sin límite» en el plan Empresa (cupo nulo). */
+export function describeUsage(used: number, quota: number | null): string {
+  return quota === null ? `${used} · sin límite` : `${used} de ${quota}`;
+}
+
+/** Si la cuenta ya llegó al cupo del mes: en producción la API no deja emitir otro. */
+export function quotaReached(used: number, quota: number | null): boolean {
+  return quota !== null && used >= quota;
+}
+
 /** Estados de una suscripción, con el tono de su marca (el mismo que el de los comprobantes). */
 export const STATUSES: { code: SubscriptionStatus; label: string; tone: "progress" | "success" | "warning" | "danger" }[] = [
   { code: "TRIAL", label: "En prueba", tone: "progress" },
