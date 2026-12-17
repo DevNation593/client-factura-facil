@@ -57,7 +57,7 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
   if (!active) {
     return <NoTenant />;
   }
-  const invoiceInModal = type === "01" && section.issue !== null && canIssue;
+  const invoiceInModal = section.issueInModal && section.issue !== null && canIssue;
   // Que la suscripción no esté activa ya lo avisa el marco de la aplicación, sobre cada pantalla.
   const moduleMissing = section.issue !== null && canBill(active) && !includesDocumentType(subscription, type);
   const newInvoiceButton = (
