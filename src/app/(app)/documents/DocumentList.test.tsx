@@ -90,13 +90,12 @@ describe("Listado de un tipo de comprobante", () => {
     expect(within(tabs).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Emitidas", "/documents/invoices"],
       ["Borradores", "/documents/invoices/drafts"],
-      ["Nueva factura", "/documents/invoices/new"],
     ]);
     expect(within(tabs).getByRole("link", { name: "Emitidas" })).toHaveAttribute("aria-current", "page");
     expect(await screen.findByRole("heading", { name: "Facturas" })).toBeInTheDocument();
     expect(await screen.findByText("Aún no se ha emitido ninguna factura.")).toBeInTheDocument();
-    // La pestaña y, arriba y en la lista vacía, el botón que abre la ventana de la factura.
-    expect(screen.getAllByRole("link", { name: "Nueva factura" }).map((link) => link.getAttribute("href"))).toEqual(["/documents/invoices/new"]);
+    // Sin pestaña propia: arriba y en la lista vacía, el botón que abre la ventana de la factura.
+    expect(screen.queryByRole("link", { name: "Nueva factura" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Nueva factura" })).toHaveLength(2);
     unmount();
 
