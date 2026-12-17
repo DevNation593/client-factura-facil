@@ -841,10 +841,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/tick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Un tick del procesamiento sin worker continuo: encola lo vencido, despacha el outbox y ejecuta las tareas periódicas que toquen. Solo existe con EINVOICE_TICK_SECRET (si no, 404). Lo llama pg_cron cada minuto con Authorization: Bearer <secreto>; no usa token de usuario ni API key. Cada cliente tiene 10 fallos por minuto (después, 429 también con el secreto correcto) y las llamadas válidas tienen un tope de 30 por minuto. */
+        post: operations["runTick"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        TickSummary: {
+            /** @description Eventos del outbox procesados con éxito: no cuenta los que fallaron ni los que no dio tiempo a empezar, y varios del mismo agregado cuentan como uno. */
+            dispatched: number;
+            /** @description Tareas periódicas que se ejecutaron. */
+            tasks: string[];
+            /** @description Duración del tick en milisegundos. */
+            elapsedMs: number;
+        };
         Credentials: {
             /** Format: email */
             email: string;
@@ -3798,6 +3823,30 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    runTick: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumen del tick. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TickSummary"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["Problem"];
         };
     };
 }
