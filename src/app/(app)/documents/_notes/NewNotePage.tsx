@@ -4,7 +4,6 @@ import { useSearchParams } from "next/navigation";
 
 import { NoTenant } from "@/components/NoTenant";
 import { Notice } from "@/components/Notice";
-import { SubmoduleTabs } from "@/components/SubmoduleTabs";
 import { issueBlockedReason, useSubscription } from "@/lib/subscriptionContext";
 import { canBill, useTenant } from "@/lib/tenantContext";
 
@@ -38,7 +37,6 @@ export function NewNotePage({ kind }: { kind: keyof typeof KINDS }) {
       <div className="sheet-head">
         <h1>{title}</h1>
       </div>
-      <SubmoduleTabs type={type} />
       {kind === "credit" ? (
         <CreditNoteForm key={key} tenantId={active.id} invoiceId={invoiceId} />
       ) : (

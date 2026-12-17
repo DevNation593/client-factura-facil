@@ -130,20 +130,21 @@ describe("Listado de un tipo de comprobante", () => {
     expect(screen.queryByText(/no incluye este tipo/)).not.toBeInTheDocument();
   });
 
-  it("leads each note to its own issuing tab", async () => {
-    stubApi({ "GET /documents": () => page([]) });
-    const { unmount } = renderWithTenant(<DocumentList type="04" />);
-    expect(await screen.findByText("Aún no se ha emitido ninguna nota de crédito.")).toBeInTheDocument();
-    for (const link of screen.getAllByRole("link", { name: "Nueva nota de crédito" })) {
-      expect(link).toHaveAttribute("href", "/documents/credit-notes/new");
-    }
+  it.each([
+    ["04", "Notas de crédito", "Nueva nota de crédito", "/documents/credit-notes/new"],
+    ["05", "Notas de débito", "Nueva nota de débito", "/documents/debit-notes/new"],
+  ] as const)("offers to issue type %s with the button of the list, not with a tab", async (type, title, label, href) => {
+    stubApi({ "GET /documents": () => page([{ ...summary(1, "AUTHORIZED"), documentType: type }]) });
+    const { unmount } = renderWithTenant(<DocumentList type={type} />);
+    expect(await screen.findByText("Cliente 1")).toBeInTheDocument();
+    // Con comprobantes en la lista solo queda el del encabezado.
+    expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", href);
+    expect(screen.queryByRole("navigation", { name: title })).not.toBeInTheDocument();
     unmount();
 
-    renderWithTenant(<DocumentList type="05" />);
-    expect(await screen.findByText("Aún no se ha emitido ninguna nota de débito.")).toBeInTheDocument();
-    for (const link of screen.getAllByRole("link", { name: "Nueva nota de débito" })) {
-      expect(link).toHaveAttribute("href", "/documents/debit-notes/new");
-    }
+    renderWithTenant(<DocumentList type={type} />, { role: "AUDITOR" });
+    expect(await screen.findByText("Cliente 1")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: label })).not.toBeInTheDocument();
   });
 
   it.each([
