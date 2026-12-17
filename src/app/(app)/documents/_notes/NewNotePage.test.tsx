@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { json, stubApi } from "@/test/api";
@@ -39,9 +39,7 @@ describe("Nueva nota", () => {
     renderWithTenant(<NuevaNotaCreditoPage />);
 
     expect(screen.getByRole("heading", { name: "Nueva nota de crédito" })).toBeInTheDocument();
-    const tabs = screen.getByRole("navigation", { name: "Notas de crédito" });
-    expect(within(tabs).getByRole("link", { name: "Emitidas" })).toHaveAttribute("href", "/documents/credit-notes");
-    expect(within(tabs).getByRole("link", { name: "Nueva nota de crédito" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("navigation", { name: "Notas de crédito" })).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Emitir nota de crédito" })).toBeInTheDocument();
   });
 
@@ -51,9 +49,7 @@ describe("Nueva nota", () => {
     renderWithTenant(<NuevaNotaDebitoPage />);
 
     expect(screen.getByRole("heading", { name: "Nueva nota de débito" })).toBeInTheDocument();
-    const tabs = screen.getByRole("navigation", { name: "Notas de débito" });
-    expect(within(tabs).getByRole("link", { name: "Emitidas" })).toHaveAttribute("href", "/documents/debit-notes");
-    expect(within(tabs).getByRole("link", { name: "Nueva nota de débito" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("navigation", { name: "Notas de débito" })).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Emitir nota de débito" })).toBeInTheDocument();
   });
 

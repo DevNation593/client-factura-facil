@@ -40,7 +40,7 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
   const router = useRouter();
   const params = useSearchParams();
   // La factura se escribe en una ventana sobre su lista: se abre con el botón, o al llegar con
-  // ?factura=nueva o ?borrador=<id> (la pestaña, los borradores y la vuelta tras iniciar sesión).
+  // ?factura=nueva o ?borrador=<id> (los enlaces a «nueva factura», los borradores y la vuelta tras iniciar sesión).
   const askedByUrl = type === "01" && (params.get("factura") === "nueva" || params.has("borrador"));
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   // El rol y la suscripción de la empresa: sin el submódulo, o con la suscripción inactiva, no se ofrece emitir.
@@ -57,19 +57,24 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
   if (!active) {
     return <NoTenant />;
   }
-  const invoiceInModal = section.issueInModal && section.issue !== null && canIssue;
+  // La factura se escribe en una ventana (lo escrito queda como borrador); las notas, en su pantalla.
+  const invoiceInModal = type === "01" && section.issue !== null && canIssue;
   // Que la suscripción no esté activa ya lo avisa el marco de la aplicación, sobre cada pantalla.
   const moduleMissing = section.issue !== null && canBill(active) && !includesDocumentType(subscription, type);
-  const newInvoiceButton = (
+  const issueButton = !section.issue || !canIssue ? null : invoiceInModal ? (
     <button type="button" className="btn btn-primary" onClick={() => setInvoiceOpen(true)}>
-      Nueva factura
+      {section.issue.label}
     </button>
+  ) : (
+    <Link className="btn btn-primary" href={section.issue.href}>
+      {section.issue.label}
+    </Link>
   );
   return (
     <>
       <div className="sheet-head">
         <h1>{section.title}</h1>
-        {invoiceInModal ? newInvoiceButton : null}
+        {issueButton}
       </div>
       <SubmoduleTabs type={type} />
       {section.issue ? null : <Notice>La plataforma todavía no emite {section.title.toLowerCase()}.</Notice>}
@@ -81,13 +86,7 @@ export function DocumentList({ type, summary = false }: { type: DocumentTypeCode
       {documents.data && documents.data.items.length === 0 ? (
         <EmptyState
           icon="invoice"
-          action={
-            invoiceInModal ? newInvoiceButton : section.issue && canIssue ? (
-              <Link className="btn btn-primary" href={section.issue.href}>
-                {section.issue.label}
-              </Link>
-            ) : null
-          }
+          action={issueButton}
         >
           {section.empty}
         </EmptyState>

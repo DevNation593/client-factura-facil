@@ -10,9 +10,9 @@ import { useCanIssue } from "@/lib/subscriptionContext";
 type DocumentTypeCode = components["schemas"]["DocumentTypeCode"];
 
 /**
- * Pestañas de un submódulo de comprobantes (Emitidas, Borradores, Nueva…), con la pantalla actual
- * marcada. Nada si solo queda la de lo emitido: un auditor, un tipo que la plataforma no emite o uno
- * que la suscripción de la empresa no deja emitir.
+ * Pestañas de un submódulo de comprobantes (Emitidas y Borradores), con la pantalla actual marcada.
+ * Nada si solo queda la de lo emitido: un tipo sin borradores, un auditor o un tipo que la suscripción
+ * de la empresa no deja emitir.
  */
 export function SubmoduleTabs({ type }: { type: DocumentTypeCode }) {
   const canIssue = useCanIssue(type);
