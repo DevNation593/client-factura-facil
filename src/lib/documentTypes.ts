@@ -37,6 +37,8 @@ export type DocumentSubmodule = {
   empty: string;
   /** null mientras la API no emita este tipo: el submódulo no ofrece una pantalla que no funcionaría. */
   issue: SubmoduleTab | null;
+  /** La emisión se abre con el botón del listado, en una ventana, y no tiene pestaña propia. */
+  issueInModal: boolean;
   /** Borradores guardados en el navegador; solo las facturas los tienen. */
   drafts: SubmoduleTab | null;
 };
@@ -50,6 +52,7 @@ export const DOCUMENT_SUBMODULES: readonly DocumentSubmodule[] = [
     counterpart: "Cliente",
     empty: "Aún no se ha emitido ninguna factura.",
     issue: { href: "/documents/invoices/new", label: "Nueva factura" },
+    issueInModal: true,
     drafts: { href: "/documents/invoices/drafts", label: "Borradores" },
   },
   {
@@ -59,6 +62,7 @@ export const DOCUMENT_SUBMODULES: readonly DocumentSubmodule[] = [
     counterpart: "Cliente",
     empty: "Aún no se ha emitido ninguna nota de crédito.",
     issue: { href: "/documents/credit-notes/new", label: "Nueva nota de crédito" },
+    issueInModal: false,
     drafts: null,
   },
   {
@@ -68,6 +72,7 @@ export const DOCUMENT_SUBMODULES: readonly DocumentSubmodule[] = [
     counterpart: "Cliente",
     empty: "Aún no se ha emitido ninguna nota de débito.",
     issue: { href: "/documents/debit-notes/new", label: "Nueva nota de débito" },
+    issueInModal: false,
     drafts: null,
   },
   {
@@ -77,6 +82,7 @@ export const DOCUMENT_SUBMODULES: readonly DocumentSubmodule[] = [
     counterpart: "Destinatario",
     empty: "No hay guías de remisión.",
     issue: null,
+    issueInModal: false,
     drafts: null,
   },
   {
@@ -86,6 +92,7 @@ export const DOCUMENT_SUBMODULES: readonly DocumentSubmodule[] = [
     counterpart: "Proveedor",
     empty: "No hay liquidaciones de compra.",
     issue: null,
+    issueInModal: false,
     drafts: null,
   },
   {
@@ -95,6 +102,7 @@ export const DOCUMENT_SUBMODULES: readonly DocumentSubmodule[] = [
     counterpart: "Sujeto retenido",
     empty: "No hay comprobantes de retención.",
     issue: null,
+    issueInModal: false,
     drafts: null,
   },
 ];
@@ -107,11 +115,14 @@ export function documentSubmodule(code: DocumentTypeCode): DocumentSubmodule {
   return found;
 }
 
-/** Pestañas de un submódulo: lo emitido y, para quien puede emitir, los borradores y la emisión. */
+/**
+ * Pestañas de un submódulo: lo emitido y, para quien puede emitir, los borradores y la emisión. La
+ * emisión que se abre con el botón del listado no repite una pestaña.
+ */
 export function submoduleTabs(submodule: DocumentSubmodule, canIssue: boolean): SubmoduleTab[] {
   const tabs: SubmoduleTab[] = [{ label: "Emitidas", href: submodule.href }];
   if (canIssue) {
-    for (const tab of [submodule.drafts, submodule.issue]) {
+    for (const tab of [submodule.drafts, submodule.issueInModal ? null : submodule.issue]) {
       if (tab) {
         tabs.push(tab);
       }

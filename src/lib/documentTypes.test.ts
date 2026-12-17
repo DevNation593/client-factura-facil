@@ -49,7 +49,7 @@ describe("documentTypes", () => {
   it("gives each submodule its tabs, the issuing ones only to whoever can issue", () => {
     const labels = (code: "01" | "04" | "07", canIssue: boolean) => submoduleTabs(documentSubmodule(code), canIssue).map((tab) => tab.label);
 
-    expect(labels("01", true)).toEqual(["Emitidas", "Borradores", "Nueva factura"]);
+    expect(labels("01", true)).toEqual(["Emitidas", "Borradores"]);
     expect(labels("04", true)).toEqual(["Emitidas", "Nueva nota de crédito"]);
     expect(labels("07", true)).toEqual(["Emitidas"]);
     expect(labels("01", false)).toEqual(["Emitidas"]);
