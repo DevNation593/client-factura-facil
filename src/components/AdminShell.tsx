@@ -13,15 +13,20 @@ import { Icon } from "./Icon";
 
 /**
  * Marco del panel de administración de la plataforma: el mismo menú y la misma hoja que la
- * aplicación, con la marca del panel. Solo lo usa una cuenta con platformAdmin; la API lo exige
+ * aplicación, con la marca del panel. Una cuenta con platformAdmin solo usa esto, no la aplicación; la API lo exige
  * igualmente en cada petición, esto solo evita enseñar un panel vacío a quien no lo es.
  */
 export function AdminShell({ userName, children }: { userName: string | null; children: ReactNode }) {
   const me = useApi(() => unwrap(api.GET("/auth/me")), []);
   const pathname = usePathname();
   const [leaving, setLeaving] = useState(false);
-  /** En el teléfono, si el menú está abierto. */
+  /** En el teléfono, si el menú está abierto. Al ir a otra pantalla se cierra. */
   const [open, setOpen] = useState(false);
+  const [shownAt, setShownAt] = useState(pathname);
+  if (shownAt !== pathname) {
+    setShownAt(pathname);
+    setOpen(false);
+  }
 
   async function leave() {
     if (leaving) {
@@ -60,18 +65,13 @@ export function AdminShell({ userName, children }: { userName: string | null; ch
                 Suscripciones
               </Link>
             </div>
-            <div className="rail-module" role="group" aria-labelledby="modulo-aplicacion">
-              <span className="rail-group" id="modulo-aplicacion">
-                Aplicación
-              </span>
-              <Link href="/documents">
-                <Icon name="invoice" />
-                Volver a la aplicación
-              </Link>
-            </div>
           </nav>
           <div className="rail-user">
             {userName ? <div className="rail-user-name">{userName}</div> : me.data ? <div className="rail-user-name">{me.data.email}</div> : null}
+            <Link href="/admin/account" aria-current={pathname === "/admin/account" ? "page" : undefined}>
+              <Icon name="user" />
+              Mi cuenta
+            </Link>
             <button type="button" onClick={() => void leave()} disabled={leaving}>
               Cerrar sesión
             </button>
