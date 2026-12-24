@@ -75,7 +75,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_CREDENTIALS: "Correo o contraseña incorrectos.",
   ACCOUNT_LOCKED: "Demasiados intentos fallidos con este correo. Espere unos minutos o elija una contraseña nueva con «Olvidé mi contraseña».",
   INVALID_LINK: "El enlace no es válido, ya se usó o caducó. Pida uno nuevo.",
-  WEAK_PASSWORD: "La contraseña debe tener entre 12 y 128 caracteres y no puede ser su correo.",
+  WEAK_PASSWORD: "La contraseña debe tener entre 12 y 128 caracteres y no puede ser su correo ni, si la está cambiando, la actual.",
   INVALID_CURRENT_PASSWORD: "La contraseña actual no es correcta.",
   RATE_LIMITED: "Está haciendo demasiadas peticiones. Espere unos segundos e inténtelo de nuevo.",
   PRODUCTION_NOT_ENABLED: "Un emisor se registra en el ambiente de pruebas; el paso a producción se activa después.",

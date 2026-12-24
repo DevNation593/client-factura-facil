@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { json, problem, stubApi } from "@/test/api";
 import { renderWithTenant } from "@/test/render";
 
-import CuentaPage from "./page";
+import { AccountView } from "./AccountView";
 
 const ME = { id: "11111111-1111-4111-8111-111111111111", email: "ana@example.test", emailVerified: false };
 
@@ -15,7 +15,7 @@ describe("Mi cuenta", () => {
       "GET /auth/me": () => json(200, ME),
       "POST /auth/email-verification/resend": () => new Response(null, { status: 202 }),
     });
-    renderWithTenant(<CuentaPage />);
+    renderWithTenant(<AccountView />);
 
     expect(await screen.findByText("ana@example.test")).toBeInTheDocument();
     expect(screen.getByText("Sin confirmar")).toBeInTheDocument();
@@ -27,7 +27,7 @@ describe("Mi cuenta", () => {
 
   it("does not offer the link once the email is confirmed", async () => {
     stubApi({ "GET /auth/me": () => json(200, { ...ME, emailVerified: true }) });
-    renderWithTenant(<CuentaPage />);
+    renderWithTenant(<AccountView />);
 
     expect(await screen.findByText("Confirmado")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enviar el enlace otra vez" })).not.toBeInTheDocument();
@@ -38,7 +38,7 @@ describe("Mi cuenta", () => {
       "GET /auth/me": () => json(200, { ...ME, emailVerified: true }),
       "POST /auth/password": () => new Response(null, { status: 204 }),
     });
-    renderWithTenant(<CuentaPage />);
+    renderWithTenant(<AccountView />);
     await screen.findByText("Confirmado");
 
     await userEvent.type(screen.getByLabelText("Contraseña actual"), "una contraseña larga");
@@ -55,7 +55,7 @@ describe("Mi cuenta", () => {
       "GET /auth/me": () => json(200, { ...ME, emailVerified: true }),
       "POST /auth/password": () => problem(422, "INVALID_CURRENT_PASSWORD"),
     });
-    renderWithTenant(<CuentaPage />);
+    renderWithTenant(<AccountView />);
     await screen.findByText("Confirmado");
 
     await userEvent.type(screen.getByLabelText("Contraseña actual"), "no es");
