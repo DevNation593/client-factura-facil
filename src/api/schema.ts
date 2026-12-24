@@ -1734,6 +1734,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: components["responses"]["RateLimited"];
         };
     };
     login: {
@@ -1947,7 +1948,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description errorCode WEAK_PASSWORD. El enlace sigue valiendo. */
+            /** @description errorCode WEAK_PASSWORD (entre 12 y 128 caracteres, ni el propio correo ni la contraseña actual). El enlace sigue valiendo. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1956,6 +1957,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: components["responses"]["RateLimited"];
         };
     };
     changePassword: {
