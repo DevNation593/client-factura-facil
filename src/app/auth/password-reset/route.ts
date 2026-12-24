@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { resetPassword } from "@/server/authApi";
-import { NO_STORE, problemResponse, readForm, text } from "@/server/authRoute";
+import { clientIp, NO_STORE, problemResponse, readForm, text } from "@/server/authRoute";
 import { readConfig } from "@/server/config";
 import { clearSession } from "@/server/sessionStore";
 
@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
   if (form instanceof NextResponse) {
     return form;
   }
-  const result = await resetPassword(config, text(form, "token"), text(form, "newPassword"));
+  const result = await resetPassword(config, text(form, "token"), text(form, "newPassword"), clientIp(request, config));
   if ("problem" in result) {
     return problemResponse(result.problem);
   }

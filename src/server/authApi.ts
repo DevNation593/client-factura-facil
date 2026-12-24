@@ -100,8 +100,8 @@ export async function login(config: ServerConfig, email: string, password: strin
   return { ok: sessionFrom((await response.json()) as Tokens, Date.now()) };
 }
 
-export function register(config: ServerConfig, email: string, password: string): Promise<AuthResult<true>> {
-  return command(config, "register", { email, password });
+export function register(config: ServerConfig, email: string, password: string, clientIp: string | null): Promise<AuthResult<true>> {
+  return command(config, "register", { email, password }, clientIp);
 }
 
 export function verifyEmail(config: ServerConfig, token: string): Promise<AuthResult<true>> {
@@ -112,8 +112,8 @@ export function requestPasswordReset(config: ServerConfig, email: string, client
   return command(config, "password-reset/request", { email }, clientIp);
 }
 
-export function resetPassword(config: ServerConfig, token: string, newPassword: string): Promise<AuthResult<true>> {
-  return command(config, "password-reset", { token, newPassword });
+export function resetPassword(config: ServerConfig, token: string, newPassword: string, clientIp: string | null): Promise<AuthResult<true>> {
+  return command(config, "password-reset", { token, newPassword }, clientIp);
 }
 
 /** Cierra la sesión en la API. Si no responde, la sesión local se borra igual. */
