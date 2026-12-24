@@ -20,6 +20,9 @@ describe("describeError", () => {
     expect(describeError(problem(409, { status: 409, errorCode: "DOCUMENT_NOT_RETRYABLE", correlationId: "c1" }))).toBe(
       "Este comprobante ya no admite reintento.",
     );
+    expect(describeError(problem(422, { status: 422, errorCode: "WEAK_PASSWORD", correlationId: "c1" }))).toBe(
+      "La contraseña debe tener entre 12 y 128 caracteres y no puede ser su correo ni, si la está cambiando, la actual.",
+    );
   });
 
   it("falls back to the detail sent by the server", () => {
