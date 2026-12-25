@@ -37,6 +37,12 @@ describe("Cargas", () => {
     expect(within(second!).getByRole("cell", { name: "Sin correo" })).toBeInTheDocument();
   });
 
+  it("shows that it is loading", async () => {
+    stubApi({ "GET /catalog-imports": () => new Promise<Response>(() => {}) });
+    const { container } = renderWithTenant(<CargasPage />);
+    expect(container.querySelector(".skeleton")).toBeInTheDocument();
+  });
+
   it("shows the empty state", async () => {
     stubApi({ "GET /catalog-imports": () => page([]) });
     renderWithTenant(<CargasPage />);

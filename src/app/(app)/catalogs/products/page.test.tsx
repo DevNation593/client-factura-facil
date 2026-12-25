@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -218,5 +218,48 @@ describe("Productos", () => {
     renderWithTenant(<ProductosPage />, { role });
     await screen.findAllByRole("row");
     expect(screen.queryAllByRole("button", { name: "Cargar desde Excel" })).toHaveLength(allowed ? 1 : 0);
+  });
+
+  describe("closing the window while it loads", () => {
+    const preview = { rowCount: 1, created: 1, updated: 0, unchanged: 0, errorCount: 0, errors: [], review: "a".repeat(64) };
+    const result = { id: "1", kind: "PRODUCTS", fileName: "a.xlsx", createdBy: null, createdAt: "2026-12-25T15:00:00Z", rowCount: 1, created: 1, updated: 0, unchanged: 0 };
+
+    /** Confirma una carga desde la segunda página y cierra la ventana antes de que responda la API. */
+    async function closeWhileLoading() {
+      let answer: (response: Response) => void = () => {};
+      const api = stubApi({
+        "GET /catalogs/tax-rates": () => json(200, RATES),
+        "GET /products": (call) => json(200, { items: [PRODUCT], page: Number(call.query.get("page")), size: 20, total: 21 }),
+        "POST /catalog-imports/products/preview": () => json(200, preview),
+        "POST /catalog-imports/products": () => new Promise<Response>((resolve) => (answer = resolve)),
+      });
+      renderWithTenant(<ProductosPage />);
+      await userEvent.click(await screen.findByRole("button", { name: "Siguiente" }));
+      await screen.findByText("Página 2 de 2");
+      await userEvent.click(screen.getByRole("button", { name: "Cargar desde Excel" }));
+      await userEvent.upload(screen.getByLabelText("Archivo de Excel (.xlsx)"), new File(["x"], "a.xlsx"));
+      await userEvent.click(screen.getByRole("button", { name: "Revisar" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Confirmar carga" }));
+      await waitFor(() => expect(api.to("POST", "/catalog-imports/products")).toHaveLength(1));
+      await userEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+      return { api, answer: (response: Response) => answer(response) };
+    }
+
+    it("still tells that the load failed", async () => {
+      const { answer } = await closeWhileLoading();
+      answer(problem(409, "CATALOG_IMPORT_STALE", "Los datos cambiaron desde la revisión"));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Los datos cambiaron desde la revisión");
+    });
+
+    it("tells the result, goes to the first page and leaves a newer window open", async () => {
+      const { api, answer } = await closeWhileLoading();
+      await userEvent.click(screen.getByRole("button", { name: "Cargar desde Excel" }));
+      answer(json(201, result));
+
+      expect(await screen.findByText("Carga terminada: 1 creado, 0 actualizados y 0 sin cambios.")).toBeInTheDocument();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(await screen.findByText("Página 1 de 2")).toBeInTheDocument();
+      await waitFor(() => expect(api.to("GET", "/products").at(-1)?.query.get("page")).toBe("0"));
+    });
   });
 });

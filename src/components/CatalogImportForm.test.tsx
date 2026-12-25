@@ -27,7 +27,7 @@ const file = (name = "clientes.xlsx", content = "hola") => new File([content], n
 function open(routes: Parameters<typeof stubApi>[0] = {}, kind: "customers" | "products" = "customers") {
   const api = stubApi({ [`POST ${REVIEW_PATH}`]: () => json(200, PREVIEW), [`POST ${LOAD_PATH}`]: () => json(201, RESULT), ...routes });
   const onImported = vi.fn();
-  renderWithTenant(<CatalogImportForm kind={kind} onImported={onImported} onCancel={() => {}} />);
+  renderWithTenant(<CatalogImportForm kind={kind} onImported={onImported} onFailedAfterClose={() => {}} onCancel={() => {}} />);
   return { api, onImported };
 }
 const choose = (chosen: File) => userEvent.upload(screen.getByLabelText("Archivo de Excel (.xlsx)"), chosen, { applyAccept: false });
@@ -149,6 +149,25 @@ describe("Carga desde Excel", () => {
 
     expect(await screen.findByText("El archivo cambió desde que lo eligió. Elíjalo de nuevo.")).toBeInTheDocument();
     expect(api.calls).toHaveLength(0);
+  });
+
+  it("refuses an empty file", async () => {
+    const { api } = open();
+    await review(file("clientes.xlsx", ""));
+    expect(await screen.findByText("El archivo está vacío. Elija otro.")).toBeInTheDocument();
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["the connection drops", () => Promise.reject(new TypeError("network"))],
+    ["the API takes too long", () => problem(504, "API_TIMEOUT")],
+  ])("warns that the load may have been saved when %s", async (_name, answer) => {
+    open({ [`POST ${LOAD_PATH}`]: answer });
+    await review();
+    await userEvent.click(await screen.findByRole("button", { name: "Confirmar carga" }));
+
+    expect(await screen.findByText(/Es posible que la carga se haya guardado/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Revisar" })).toBeEnabled();
   });
 
   it("shows what the API says about an unreadable file", async () => {

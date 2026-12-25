@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 
 import { api, unwrap } from "@/api/client";
 import { ApiError } from "@/api/problem";
@@ -33,18 +33,39 @@ function previewSummary({ rowCount, created, updated, unchanged }: Preview): str
   return `${plural(rowCount, "fila", "filas")}: ${plural(created, "nueva", "nuevas")}, ${updated} se ${updated === 1 ? "actualizará" : "actualizarán"} y ${unchanged} sin cambios.`;
 }
 
+/** Sin respuesta, o con un fallo del servidor, la carga pudo terminar igual. */
+const mayHaveLoaded = (error: unknown) => !(error instanceof ApiError) || error.status >= 500;
+
+/** Por qué no se confirmó una carga y, si no se sabe cómo acabó, dónde mirarlo. */
+export function ImportErrorNotice({ error }: { error: unknown }) {
+  if (error === undefined) {
+    return null;
+  }
+  return (
+    <>
+      <ErrorNotice error={error} />
+      {mayHaveLoaded(error) ? (
+        <Notice kind="warning">Es posible que la carga se haya guardado. Revise el archivo de nuevo o mire Catálogos &gt; Cargas.</Notice>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * Carga de un Excel en dos pasos: la API lo revisa sin guardar nada y, si no hay errores, se confirma
  * justo lo revisado. El contenido se lee al revisar y es el mismo que se confirma, aunque el archivo
- * cambie en el disco entretanto.
+ * cambie en el disco entretanto. Cerrar la ventana no detiene una carga ya confirmada: su resultado, o
+ * su fallo (`onFailedAfterClose`), llega igual a la pantalla que la abrió.
  */
 export function CatalogImportForm({
   kind,
   onImported,
+  onFailedAfterClose,
   onCancel,
 }: {
   kind: Kind;
   onImported: (result: CatalogImport) => void;
+  onFailedAfterClose: (error: unknown) => void;
   onCancel: () => void;
 }) {
   const [file, setFile] = useState<File | undefined>(undefined);
@@ -52,18 +73,32 @@ export function CatalogImportForm({
   const [busy, setBusy] = useState<"review" | "load" | undefined>(undefined);
   const [fileError, setFileError] = useState<string | undefined>(undefined);
   const [error, setError] = useState<unknown>(undefined);
+  const [loadError, setLoadError] = useState<unknown>(undefined);
+  const open = useRef(false);
   const { one, many } = NAMES[kind];
+
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   function choose(next: File | undefined) {
     setFile(next);
     setReviewed(undefined);
     setFileError(undefined);
     setError(undefined);
+    setLoadError(undefined);
   }
 
   async function review() {
     if (!file || !/\.xlsx$/i.test(file.name)) {
       setFileError("Elija un archivo de Excel (.xlsx).");
+      return;
+    }
+    if (file.size === 0) {
+      setFileError("El archivo está vacío. Elija otro.");
       return;
     }
     if (file.size > MAX_BYTES) {
@@ -72,6 +107,7 @@ export function CatalogImportForm({
     }
     setFileError(undefined);
     setError(undefined);
+    setLoadError(undefined);
     setReviewed(undefined);
     setBusy("review");
     try {
@@ -103,14 +139,18 @@ export function CatalogImportForm({
       return;
     }
     setBusy("load");
-    setError(undefined);
+    setLoadError(undefined);
     try {
       const body = { fileName: file.name, content: reviewed.content, review: reviewed.preview.review };
       onImported(await unwrap(api.POST("/catalog-imports/{kind}", { params: { path: { kind } }, body })));
     }
     catch (problem) {
-      setError(problem);
-      if (problem instanceof ApiError && problem.errorCode === "CATALOG_IMPORT_STALE") {
+      if (!open.current) {
+        onFailedAfterClose(problem);
+        return;
+      }
+      setLoadError(problem);
+      if (mayHaveLoaded(problem) || (problem instanceof ApiError && problem.errorCode === "CATALOG_IMPORT_STALE")) {
         setReviewed(undefined);
       }
     }
@@ -172,6 +212,7 @@ export function CatalogImportForm({
         </div>
       </form>
       <ErrorNotice error={error} />
+      <ImportErrorNotice error={loadError} />
       {preview && !hasErrors ? (
         <Notice>{canLoad ? previewSummary(preview) : "Todo lo del archivo ya está registrado igual."}</Notice>
       ) : null}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { api, unwrap } from "@/api/client";
-import { CatalogImportForm, importSummary, type CatalogImport } from "@/components/CatalogImportForm";
+import { CatalogImportForm, ImportErrorNotice, importSummary, type CatalogImport } from "@/components/CatalogImportForm";
 import { CustomerForm, type Customer } from "@/components/CustomerForm";
 import { EmptyState } from "@/components/EmptyState";
 import { Field } from "@/components/Field";
@@ -25,13 +25,17 @@ export default function ClientesPage() {
   const { active } = useTenant();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  /** Cargas terminadas: cada una vuelve a pedir la lista. */
+  const [loads, setLoads] = useState(0);
   const q = useDebounced(search.trim(), 300);
   const customers = useApi(
     () => unwrap(api.GET("/customers", { params: { query: { page, size: PAGE_SIZE, ...(q ? { q } : {}) } } })),
-    [active?.id, q, page],
+    [active?.id, q, page, loads],
   );
   const [editing, setEditing] = useState<Editing | undefined>(undefined);
-  const [importing, setImporting] = useState(false);
+  /** La ventana de carga abierta, si la hay: cada vez que se abre es otra. */
+  const [importing, setImporting] = useState<object | undefined>(undefined);
+  const [importError, setImportError] = useState<unknown>(undefined);
   const [deletingId, setDeletingId] = useState<string | undefined>(undefined);
   const [error, setError] = useState<unknown>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
@@ -43,6 +47,7 @@ export default function ClientesPage() {
   function openForm(next: Editing) {
     setEditing(next);
     setError(undefined);
+    setImportError(undefined);
     setNotice(undefined);
   }
 
@@ -53,20 +58,18 @@ export default function ClientesPage() {
   }
 
   function openImport() {
-    setImporting(true);
+    setImporting({});
     setError(undefined);
+    setImportError(undefined);
     setNotice(undefined);
   }
 
-  async function imported(result: CatalogImport) {
-    setImporting(false);
+  function imported(from: object, result: CatalogImport) {
+    // Si esa ventana ya se cerró, puede haber otra abierta: no es la suya.
+    setImporting((current) => (current === from ? undefined : current));
     setNotice(`Carga terminada: ${importSummary(result)}.`);
-    if (page > 0) {
-      setPage(0);
-    }
-    else {
-      await customers.reload({ quiet: true });
-    }
+    setPage(0);
+    setLoads((count) => count + 1);
   }
 
   async function remove(customer: Customer) {
@@ -110,6 +113,7 @@ export default function ClientesPage() {
       </div>
       {notice ? <Notice kind="success">{notice}</Notice> : null}
       <ErrorNotice error={error} />
+      <ImportErrorNotice error={importError} />
       <form className="form" role="search" onSubmit={(event) => event.preventDefault()}>
         <Field label="Buscar cliente" hint="Por nombre o por el comienzo de la identificación.">
           <input
@@ -173,8 +177,15 @@ export default function ClientesPage() {
           onCancel={() => setEditing(undefined)}
         />
       </Modal>
-      <Modal title="Cargar clientes desde Excel" open={importing} onClose={() => setImporting(false)} wide>
-        <CatalogImportForm kind="customers" onImported={(result) => void imported(result)} onCancel={() => setImporting(false)} />
+      <Modal title="Cargar clientes desde Excel" open={importing !== undefined} onClose={() => setImporting(undefined)} wide>
+        {importing ? (
+          <CatalogImportForm
+            kind="customers"
+            onImported={(result) => imported(importing, result)}
+            onFailedAfterClose={setImportError}
+            onCancel={() => setImporting(undefined)}
+          />
+        ) : null}
       </Modal>
     </>
   );

@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { NoTenant } from "@/components/NoTenant";
 import { ErrorNotice } from "@/components/Notice";
 import { Pager } from "@/components/Pager";
+import { Skeleton } from "@/components/Skeleton";
 import { formatInstant } from "@/lib/dates";
 import { useTenant } from "@/lib/tenantContext";
 import { useApi } from "@/lib/useApi";
@@ -32,6 +33,7 @@ export default function CargasPage() {
       </div>
       <p className="lead">Los clientes y productos que se cargaron desde Excel, y quién lo hizo.</p>
       <ErrorNotice error={imports.error} />
+      {imports.loading && !imports.data ? <Skeleton lines={6} /> : null}
       {imports.data?.items.length === 0 ? <EmptyState icon="upload">Aún no hay cargas desde Excel.</EmptyState> : null}
       {imports.data && imports.data.items.length > 0 ? (
         <div className="table-scroll">
