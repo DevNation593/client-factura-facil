@@ -75,19 +75,35 @@ describe("Empresas", () => {
     expect(activeTenantId()).toBe(A.id);
   });
 
-  it("explains that the plan does not allow another company", async () => {
+  it("does not offer another company to whoever already owns one", async () => {
+    stubApi({ "GET /tenants": () => json(200, [A]) });
+    renderPage();
+
+    expect(await screen.findByText("En uso")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Crear empresa" })).not.toBeInTheDocument();
+  });
+
+  it("lets a member of someone else's company create their own", async () => {
+    stubApi({ "GET /tenants": () => json(200, [B]) });
+    renderPage();
+
+    await screen.findByText("Ferretería Sur");
+    expect(screen.getByRole("button", { name: "Crear empresa" })).toBeInTheDocument();
+  });
+
+  it("explains that each account has a single company", async () => {
+    // Otra pestaña ya la creó: esta todavía no lo sabe.
     stubApi({
-      "GET /tenants": () => json(200, [A]),
+      "GET /tenants": () => json(200, []),
       "POST /tenants": () =>
-        json(403, { status: 403, errorCode: "COMPANY_LIMIT_REACHED", detail: "Su plan no admite más empresas", correlationId: "c" }),
+        json(403, { status: 403, errorCode: "COMPANY_LIMIT_REACHED", detail: "Cada cuenta lleva una sola empresa", correlationId: "c" }),
     });
     renderPage();
 
-    await screen.findByText("Comercial Andina");
-    await userEvent.type(screen.getByLabelText("Nombre de la empresa"), "Ferretería Sur");
+    await userEvent.type(await screen.findByLabelText("Nombre de la empresa"), "Ferretería Sur");
     await userEvent.click(screen.getByRole("button", { name: "Crear empresa" }));
 
-    expect(await screen.findByText("Su plan no admite más empresas. Suba de plan para crear otra.")).toBeInTheDocument();
+    expect(await screen.findByText("Cada cuenta lleva una sola empresa, y la suya ya tiene una.")).toBeInTheDocument();
     expect(router.push).not.toHaveBeenCalledWith("/settings/issuer");
   });
 
@@ -96,5 +112,6 @@ describe("Empresas", () => {
     renderPage();
 
     expect(await screen.findByRole("alert")).toHaveTextContent("El servidor no está disponible");
+    expect(screen.queryByRole("button", { name: "Crear empresa" })).not.toBeInTheDocument();
   });
 });
