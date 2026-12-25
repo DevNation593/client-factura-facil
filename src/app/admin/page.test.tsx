@@ -149,6 +149,7 @@ describe("Panel de administración", () => {
       "GET /auth/me": () => json(200, { ...ME, platformAdmin: true }),
       "GET /admin/subscriptions": () => page([stored]),
       "GET /admin/plans": () => json(200, []),
+      "GET /admin/subscriptions/:id": () => json(200, stored),
       "GET /admin/subscriptions/:id/payments": () => page([payment]),
       "POST /admin/subscriptions/:id/payments/:payment/void": () => {
         stored = { ...ANDINA, validUntil: "2027-05-31", paymentStatus: "OVERDUE", lastPayment: null };
@@ -166,6 +167,42 @@ describe("Panel de administración", () => {
     // La ventana sigue abierta, ya con la vigencia nueva.
     expect(await within(dialog).findByText(/Vigente hasta el 31\/05\/2027/)).toBeInTheDocument();
     expect(within(dialog).getByText(/volvió al plan y la vigencia/)).toBeInTheDocument();
+  });
+
+  it("keeps the payments window up to date when the company leaves the filtered list", async () => {
+    let stored = { ...ANDINA, plan: "FREE", planName: "Gratis", validUntil: "2026-12-01", paymentStatus: "OVERDUE" };
+    const plan = (code: string, name: string, monthlyPrice: string) => ({ code, name, monthlyPrice, yearlyPrice: null, offered: true });
+    stubApi({
+      "GET /auth/me": () => json(200, { ...ME, platformAdmin: true }),
+      "GET /admin/subscriptions": (call) => page(["", stored.paymentStatus].includes(call.query.get("payment") ?? "") ? [stored] : []),
+      "GET /admin/subscriptions/:id": () => json(200, stored),
+      "GET /admin/plans": () => json(200, [plan("ENTREPRENEUR", "Emprendedor", "4.00"), plan("SME", "Pyme", "9.00")]),
+      "GET /admin/subscriptions/:id/payments": () => page([]),
+      "POST /admin/subscriptions/:id/payments": () => {
+        stored = { ...stored, plan: "SME", planName: "Pyme", validUntil: "2027-01-23", paymentStatus: "CURRENT" };
+        return json(201, { coversFrom: "2026-12-24", coversTo: "2027-01-23" });
+      },
+    });
+    renderPanel();
+    await screen.findByText("Comercial Andina");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Pago" }), "OVERDUE");
+    await userEvent.click(screen.getByRole("button", { name: "Pagos de Comercial Andina" }));
+    const dialog = screen.getByRole("dialog", { name: "Pagos" });
+    const register = async () => {
+      const button = await within(dialog).findByRole("button", { name: "Registrar pago" });
+      await waitFor(() => expect(button).toBeEnabled());
+      await userEvent.click(button);
+    };
+    await register();
+    await userEvent.selectOptions(within(dialog).getByLabelText("Plan"), "SME");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Registrar pago" }));
+
+    // Ya no está vencida: sale de la lista, pero la ventana enseña cómo quedó.
+    expect(await screen.findByText("Ninguna empresa coincide con la búsqueda.")).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Pyme · Vigente hasta el 23\/01\/2027/)).toBeInTheDocument();
+    // Y otro pago parte del plan que tiene ahora, no del que tenía al abrirla.
+    await register();
+    expect(within(dialog).getByLabelText("Plan")).toHaveValue("SME");
   });
 
   it("shows nothing of the panel to an account that does not administer the platform", async () => {

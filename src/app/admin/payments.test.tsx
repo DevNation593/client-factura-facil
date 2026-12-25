@@ -66,8 +66,9 @@ const list = (items: unknown[]) => json(200, { items, page: 0, size: 20, total: 
 
 function show(routes: Parameters<typeof stubApi>[0], subscription: Partial<Subscription> = {}) {
   let changes = 0;
-  const api = stubApi({ "GET /admin/plans": () => json(200, PLANS), "GET /admin/subscriptions/:id/payments": () => list([]), ...routes });
-  render(<SubscriptionPayments subscription={{ ...SUBSCRIPTION, ...subscription }} onChanged={() => (changes += 1)} />);
+  const shown = { ...SUBSCRIPTION, ...subscription };
+  const api = stubApi({ "GET /admin/subscriptions/:id": () => json(200, shown), "GET /admin/plans": () => json(200, PLANS), "GET /admin/subscriptions/:id/payments": () => list([]), ...routes });
+  render(<SubscriptionPayments subscription={shown} onChanged={() => (changes += 1)} />);
   return { api, changes: () => changes };
 }
 

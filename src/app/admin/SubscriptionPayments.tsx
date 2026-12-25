@@ -16,8 +16,11 @@ import { PaymentForm } from "./PaymentForm";
 const PAGE_SIZE = 20;
 
 /** Los pagos de la cuenta que paga una empresa: su historial, registrar uno y anular el último. */
-export function SubscriptionPayments({ subscription, onChanged }: { subscription: Subscription; onChanged: () => void }) {
-  const { tenantId } = subscription;
+export function SubscriptionPayments({ subscription: opened, onChanged }: { subscription: Subscription; onChanged: () => void }) {
+  const { tenantId } = opened;
+  // Se lee aparte de la lista: tras un pago, la empresa puede salir del filtro con que se abrió.
+  const current = useApi(() => unwrap(api.GET("/admin/subscriptions/{tenantId}", { params: { path: { tenantId } } })), [tenantId]);
+  const subscription = current.data ?? opened;
   const [page, setPage] = useState(0);
   const payments = useApi(
     () => unwrap(api.GET("/admin/subscriptions/{tenantId}/payments", { params: { path: { tenantId }, query: { page, size: PAGE_SIZE } } })),
@@ -34,6 +37,7 @@ export function SubscriptionPayments({ subscription, onChanged }: { subscription
     setNotice(message);
     setPage(0);
     void payments.reload({ quiet: true });
+    void current.reload();
     onChanged();
   }
 
@@ -69,7 +73,7 @@ export function SubscriptionPayments({ subscription, onChanged }: { subscription
         </p>
       ) : null}
       {notice ? <Notice kind="success">{notice}</Notice> : null}
-      <ErrorNotice error={payments.error ?? plans.error} />
+      <ErrorNotice error={payments.error ?? plans.error ?? current.error} />
       {voiding ? (
         <VoidForm
           tenantId={tenantId}
@@ -88,7 +92,8 @@ export function SubscriptionPayments({ subscription, onChanged }: { subscription
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!plans.data}
+            // Con la suscripción sin actualizar propondría el plan que tenía antes.
+            disabled={!plans.data || current.loading || current.error !== undefined}
             onClick={() => {
               setNotice(undefined);
               setRegistering(true);

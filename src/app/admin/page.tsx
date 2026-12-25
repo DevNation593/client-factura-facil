@@ -56,9 +56,6 @@ export default function SuscripcionesPage() {
     await subscriptions.reload({ quiet: true });
   }
 
-  // Tras un pago, la fila recargada; si ya no entra en el filtro, la que se abrió.
-  const shown = subscriptions.data?.items.find((item) => item.tenantId === paying?.tenantId) ?? paying;
-
   return (
     <>
       <div className="sheet-head">
@@ -207,8 +204,8 @@ export default function SuscripcionesPage() {
       <Modal title="Editar suscripción" open={editing !== undefined} onClose={() => setEditing(undefined)}>
         {editing ? <SubscriptionForm subscription={editing} onSaved={(subscription) => void saved(subscription)} onCancel={() => setEditing(undefined)} /> : null}
       </Modal>
-      <Modal title="Pagos" open={shown !== undefined} onClose={() => setPaying(undefined)} wide>
-        {shown ? <SubscriptionPayments subscription={shown} onChanged={() => void subscriptions.reload({ quiet: true })} /> : null}
+      <Modal title="Pagos" open={paying !== undefined} onClose={() => setPaying(undefined)} wide>
+        {paying ? <SubscriptionPayments subscription={paying} onChanged={() => void subscriptions.reload({ quiet: true })} /> : null}
       </Modal>
     </>
   );
