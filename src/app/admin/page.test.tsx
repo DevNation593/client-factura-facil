@@ -21,8 +21,9 @@ const ANDINA = {
   modules: ["CREDIT_NOTE", "INVOICE"],
   documentsUsed: 120,
   documentsQuota: 250,
+  testDocuments: 12,
   companiesUsed: 2,
-  companiesLimit: 3,
+  companiesLimit: 1,
   updatedAt: "2026-12-01T10:00:00Z",
 };
 
@@ -49,7 +50,10 @@ describe("Panel de administración", () => {
     expect(within(row).getByText("Activa")).toBeInTheDocument();
     expect(within(row).getByText("30/06/2027")).toBeInTheDocument();
     expect(within(row).getByText("120 de 250")).toBeInTheDocument();
-    expect(within(row).getByText("ana@example.test · 2 de 3 empresas")).toBeInTheDocument();
+    // Las de pruebas se ven aparte: no cuentan para el cupo.
+    expect(within(row).getByText("12 de pruebas, no cuentan")).toBeInTheDocument();
+    // Una cuenta de cuando el plan admitía varias empresas.
+    expect(within(row).getByText("ana@example.test · 2 empresas")).toBeInTheDocument();
     // En el orden de la lista de submódulos, no en el que llegan.
     expect(within(row).getAllByText(/Facturación|Notas de crédito/).map((pill) => pill.textContent)).toEqual(["Facturación", "Notas de crédito"]);
   });
@@ -57,13 +61,14 @@ describe("Panel de administración", () => {
   it("shows the Empresa plan without a monthly limit", async () => {
     stubApi({
       "GET /auth/me": () => json(200, { ...ME, platformAdmin: true }),
-      "GET /admin/subscriptions": () => page([{ ...ANDINA, plan: "ENTERPRISE", documentsQuota: null, companiesUsed: 1, companiesLimit: 10 }]),
+      "GET /admin/subscriptions": () => page([{ ...ANDINA, plan: "ENTERPRISE", documentsQuota: null, testDocuments: 0, companiesUsed: 1 }]),
     });
     renderPanel();
 
     const row = (await screen.findByText("Comercial Andina")).closest("tr")!;
     expect(within(row).getByText("120 · sin límite")).toBeInTheDocument();
-    expect(within(row).getByText("ana@example.test · 1 de 10 empresas")).toBeInTheDocument();
+    expect(within(row).getByText("ana@example.test")).toBeInTheDocument();
+    expect(within(row).queryByText(/de pruebas/)).not.toBeInTheDocument();
   });
 
   it("assigns the modules a company uses", async () => {

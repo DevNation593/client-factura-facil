@@ -44,6 +44,13 @@ describe("Portada", () => {
     }
   });
 
+  it("does not promise several companies: each account has one", () => {
+    render(<Landing />);
+
+    expect(screen.queryByText(/varias empresas|hasta \d+ empresas/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Cada cuenta lleva una empresa/)).toBeInTheDocument();
+  });
+
   it("answers the usual questions before signing up", () => {
     render(<Landing />);
 

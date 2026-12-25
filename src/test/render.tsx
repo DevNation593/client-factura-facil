@@ -16,6 +16,7 @@ export function subscription(overrides: Partial<TenantSubscription> = {}): Tenan
     modules: ["INVOICE", "DEBIT_NOTE", "CREDIT_NOTE"],
     documentsUsed: 0,
     documentsQuota: 15,
+    testDocuments: 0,
     companiesUsed: 1,
     companiesLimit: 1,
     ...overrides,

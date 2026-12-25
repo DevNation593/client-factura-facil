@@ -30,8 +30,8 @@ const STEPS = [
 
 const FEATURES = [
   {
-    term: "Varias empresas",
-    text: "Cada empresa lleva sus datos aparte. Cambie de una a otra sin cerrar sesión.",
+    term: "Notas de crédito y débito",
+    text: "Elija la factura autorizada y emita desde ella la nota que la corrige.",
   },
   {
     term: "Su firma electrónica",
@@ -56,8 +56,8 @@ const FEATURES = [
 ];
 
 /**
- * Precios mensuales sin IVA; el pago anual cobra diez meses. Los planes solo cambian el volumen en producción y
- * las empresas: las funciones son las mismas en todos.
+ * Precios mensuales sin IVA; el pago anual cobra diez meses. Los planes solo cambian el volumen en producción: las
+ * funciones son las mismas en todos, y cada cuenta lleva una empresa.
  */
 const PLANS = [
   {
@@ -65,7 +65,6 @@ const PLANS = [
     price: "$0",
     yearly: "Para siempre",
     quota: "15 comprobantes al mes",
-    companies: "1 empresa",
     fit: "Para facturar de vez en cuando o probar con un cliente real.",
     cta: "Empezar gratis",
   },
@@ -74,7 +73,6 @@ const PLANS = [
     price: "$4",
     yearly: "o $40 al año",
     quota: "80 comprobantes al mes",
-    companies: "1 empresa",
     fit: "Profesionales y negocios pequeños que facturan cada semana.",
     cta: "Elegir Emprendedor",
   },
@@ -83,7 +81,6 @@ const PLANS = [
     price: "$9",
     yearly: "o $90 al año",
     quota: "250 comprobantes al mes",
-    companies: "Hasta 3 empresas",
     fit: "Ventas diarias, o un punto de venta que emite por la API.",
     cta: "Elegir Pyme",
     featured: true,
@@ -93,8 +90,7 @@ const PLANS = [
     price: "$19",
     yearly: "o $190 al año",
     quota: "Comprobantes sin límite",
-    companies: "Hasta 10 empresas",
-    fit: "Estudios contables y sistemas con volumen alto.",
+    fit: "Negocios y sistemas con volumen alto.",
     cta: "Elegir Empresa",
   },
 ];
@@ -339,8 +335,8 @@ export function Landing() {
             <div className={styles.sectionHead}>
               <h2 id="planes-titulo">Planes</h2>
               <p>
-                Todos traen la aplicación completa. Cambia cuántos comprobantes autoriza el SRI al mes y cuántas
-                empresas lleva.
+                Todos traen la aplicación completa. Cambia cuántos comprobantes autoriza el SRI al mes.
+                Cada cuenta lleva una empresa.
               </p>
             </div>
             <ul className={styles.plans}>
@@ -356,7 +352,6 @@ export function Landing() {
                   <p className={styles.yearly}>{plan.yearly}</p>
                   <ul className={styles.limits}>
                     <li>{plan.quota}</li>
-                    <li>{plan.companies}</li>
                   </ul>
                   <p className={styles.fit}>{plan.fit}</p>
                   <Link href="/sign-up" className={plan.featured ? "btn btn-primary" : "btn"}>

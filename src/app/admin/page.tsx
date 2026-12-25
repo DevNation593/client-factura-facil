@@ -59,7 +59,7 @@ export default function SuscripcionesPage() {
         {subscriptions.data ? <span className="lead">{subscriptions.data.total} empresas</span> : null}
       </div>
       <p className="lead">
-        El plan, el estado y la vigencia son de la cuenta y valen para todas sus empresas; los submódulos son de cada empresa.
+        El cupo del mes cuenta los comprobantes que el SRI autoriza en producción; los de pruebas se muestran aparte.
       </p>
       {notice ? <Notice kind="success">{notice}</Notice> : null}
       <form className="form" role="search" onSubmit={(event) => event.preventDefault()}>
@@ -124,8 +124,9 @@ export default function SuscripcionesPage() {
                       <strong>{subscription.tenantName}</strong>
                       {subscription.ruc ? <div className="field-hint code">RUC {subscription.ruc}</div> : null}
                       <div className="field-hint break">
-                        {subscription.accountEmail} · {subscription.companiesUsed} de {subscription.companiesLimit}{" "}
-                        {subscription.companiesLimit === 1 ? "empresa" : "empresas"}
+                        {subscription.companiesUsed > 1
+                          ? `${subscription.accountEmail} · ${subscription.companiesUsed} empresas`
+                          : subscription.accountEmail}
                       </div>
                     </td>
                     <td>{PLAN_LABELS[subscription.plan] ?? subscription.plan}</td>
@@ -135,6 +136,9 @@ export default function SuscripcionesPage() {
                     <td>{subscription.validUntil ? formatIssueDate(subscription.validUntil) : "Sin vencimiento"}</td>
                     <td className="num">
                       {describeUsage(subscription.documentsUsed, subscription.documentsQuota)}
+                      {subscription.testDocuments > 0 ? (
+                        <div className="field-hint">{`${subscription.testDocuments} de pruebas, no cuentan`}</div>
+                      ) : null}
                     </td>
                     <td>
                       {modules.length === 0
