@@ -8,14 +8,13 @@ import { Field } from "@/components/Field";
 import { ErrorNotice } from "@/components/Notice";
 import {
   orderedModules,
-  PLANS,
   STATUSES,
   SUBMODULES,
   type Submodule,
   type Subscription,
-  type SubscriptionPlan,
   type SubscriptionStatus,
 } from "@/lib/subscriptions";
+import { useApi } from "@/lib/useApi";
 
 /** « y cambian también en …» cuando la cuenta tiene más empresas que esta. */
 function otherCompanies(companies: number): string {
@@ -38,10 +37,11 @@ export function SubscriptionForm({
   onSaved: (subscription: Subscription) => void;
   onCancel: () => void;
 }) {
-  const [plan, setPlan] = useState<SubscriptionPlan>(subscription.plan);
+  const [plan, setPlan] = useState(subscription.plan);
   const [status, setStatus] = useState<SubscriptionStatus>(subscription.status);
   const [validUntil, setValidUntil] = useState(subscription.validUntil ?? "");
   const [modules, setModules] = useState<Submodule[]>(() => orderedModules(subscription.modules));
+  const plans = useApi(() => unwrap(api.GET("/admin/plans")), []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(undefined);
 
@@ -72,6 +72,11 @@ export function SubscriptionForm({
   }
 
   const fieldErrors = error instanceof ApiError ? error.fieldErrors : {};
+  // Se puede pasar a un plan que se ofrece; el que ya tiene lo conserva aunque no se ofrezca.
+  const others = (plans.data ?? []).filter((option) => option.offered || option.code === subscription.plan);
+  const options = others.some((option) => option.code === subscription.plan)
+    ? others
+    : [{ code: subscription.plan, name: subscription.planName }, ...others];
   const inactive = status === "SUSPENDED" || status === "CANCELLED";
 
   return (
@@ -86,10 +91,10 @@ export function SubscriptionForm({
       </p>
       <form className="form" onSubmit={submit} noValidate>
         <Field label="Plan" error={fieldErrors.plan}>
-          <select value={plan} onChange={(event) => setPlan(event.target.value as SubscriptionPlan)}>
-            {PLANS.map((option) => (
+          <select value={plan} onChange={(event) => setPlan(event.target.value)}>
+            {options.map((option) => (
               <option key={option.code} value={option.code}>
-                {option.label}
+                {option.name}
               </option>
             ))}
           </select>
@@ -128,7 +133,7 @@ export function SubscriptionForm({
           </button>
         </div>
       </form>
-      <ErrorNotice error={error} />
+      <ErrorNotice error={error ?? plans.error} />
     </>
   );
 }

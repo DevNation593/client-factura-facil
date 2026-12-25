@@ -12,7 +12,6 @@ import {
   describeStatus,
   describeUsage,
   orderedModules,
-  PLAN_LABELS,
   STATUSES,
   SUBMODULE_LABELS,
   type Subscription,
@@ -129,7 +128,7 @@ export default function SuscripcionesPage() {
                           : subscription.accountEmail}
                       </div>
                     </td>
-                    <td>{PLAN_LABELS[subscription.plan] ?? subscription.plan}</td>
+                    <td>{subscription.planName}</td>
                     <td>
                       <span className={`state state-${state.tone}`}>{state.label}</span>
                     </td>

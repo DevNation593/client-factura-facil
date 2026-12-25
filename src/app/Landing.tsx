@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { FREE_PLAN, isFreePrice, planPrice, planQuota, yearSavesTwoMonths, type PublicPlan } from "@/lib/plans";
+
 import styles from "./landing.module.css";
 
 /** Clave de acceso de la factura de muestra: fecha, tipo, RUC, ambiente de pruebas, serie, secuencial, código y dígito verificador. */
@@ -52,46 +54,6 @@ const FEATURES = [
   {
     term: "Paso a producción",
     text: "Empiece en el ambiente de pruebas. Con un comprobante autorizado y su RUC habilitado, active producción.",
-  },
-];
-
-/**
- * Precios mensuales sin IVA; el pago anual cobra diez meses. Los planes solo cambian el volumen en producción: las
- * funciones son las mismas en todos, y cada cuenta lleva una empresa.
- */
-const PLANS = [
-  {
-    name: "Gratis",
-    price: "$0",
-    yearly: "Para siempre",
-    quota: "15 comprobantes al mes",
-    fit: "Para facturar de vez en cuando o probar con un cliente real.",
-    cta: "Empezar gratis",
-  },
-  {
-    name: "Emprendedor",
-    price: "$4",
-    yearly: "o $40 al año",
-    quota: "80 comprobantes al mes",
-    fit: "Profesionales y negocios pequeños que facturan cada semana.",
-    cta: "Elegir Emprendedor",
-  },
-  {
-    name: "Pyme",
-    price: "$9",
-    yearly: "o $90 al año",
-    quota: "250 comprobantes al mes",
-    fit: "Ventas diarias, o un punto de venta que emite por la API.",
-    cta: "Elegir Pyme",
-    featured: true,
-  },
-  {
-    name: "Empresa",
-    price: "$19",
-    yearly: "o $190 al año",
-    quota: "Comprobantes sin límite",
-    fit: "Negocios y sistemas con volumen alto.",
-    cta: "Elegir Empresa",
   },
 ];
 
@@ -203,8 +165,19 @@ function SampleInvoice() {
   );
 }
 
-/** Portada pública: qué hace la aplicación y por dónde se entra. Siempre en claro: su factura es de papel. */
-export function Landing() {
+function yearly(plan: PublicPlan): string {
+  if (isFreePrice(plan.monthlyPrice)) {
+    return "Para siempre";
+  }
+  return plan.yearlyPrice === null ? "Pago mensual" : `o ${planPrice(plan.yearlyPrice)} al año`;
+}
+
+/**
+ * Portada pública: qué hace la aplicación y por dónde se entra. Siempre en claro: su factura es de papel. Los planes
+ * son los que administra el panel; null si no se pudieron leer, y entonces sale sin precios.
+ */
+export function Landing({ plans }: { plans: PublicPlan[] | null }) {
+  const freeQuota = plans?.find((plan) => plan.code === FREE_PLAN)?.documentsQuota;
   return (
     <div className={`${styles.page} tema-claro`}>
       <header className={styles.top}>
@@ -253,7 +226,7 @@ export function Landing() {
               </div>
               <ul className={styles.heroFacts}>
                 <li>Empieza en el ambiente de pruebas del SRI, sin costo</li>
-                <li>Plan gratuito con 15 comprobantes al mes</li>
+                <li>{freeQuota ? `Plan gratuito con ${planQuota(freeQuota)}` : "Plan gratuito para empezar"}</li>
                 <li>Facturas y notas de crédito y débito</li>
               </ul>
             </div>
@@ -339,27 +312,34 @@ export function Landing() {
                 Cada cuenta lleva una empresa.
               </p>
             </div>
-            <ul className={styles.plans}>
-              {PLANS.map((plan) => (
-                <li key={plan.name} className={plan.featured ? styles.featured : undefined} aria-label={`Plan ${plan.name}`}>
-                  <div className={styles.planHead}>
-                    <h3>{plan.name}</h3>
-                    {plan.featured && <span className={styles.badge}>Recomendado</span>}
-                  </div>
-                  <p className={styles.price}>
-                    <strong>{plan.price}</strong> al mes
-                  </p>
-                  <p className={styles.yearly}>{plan.yearly}</p>
-                  <ul className={styles.limits}>
-                    <li>{plan.quota}</li>
-                  </ul>
-                  <p className={styles.fit}>{plan.fit}</p>
-                  <Link href="/sign-up" className={plan.featured ? "btn btn-primary" : "btn"}>
-                    {plan.cta}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            {plans === null ? (
+              <p>
+                No pudimos cargar los precios en este momento. Puede <Link href="/sign-up">crear su cuenta</Link> con el
+                plan gratuito y elegir otro después.
+              </p>
+            ) : (
+              <ul className={styles.plans}>
+                {plans.map((plan) => (
+                  <li key={plan.code} className={plan.featured ? styles.featured : undefined} aria-label={`Plan ${plan.name}`}>
+                    <div className={styles.planHead}>
+                      <h3>{plan.name}</h3>
+                      {plan.featured && <span className={styles.badge}>Recomendado</span>}
+                    </div>
+                    <p className={styles.price}>
+                      <strong>{planPrice(plan.monthlyPrice)}</strong> al mes
+                    </p>
+                    <p className={styles.yearly}>{yearly(plan)}</p>
+                    <ul className={styles.limits}>
+                      <li>{planQuota(plan.documentsQuota)}</li>
+                    </ul>
+                    <p className={styles.fit}>{plan.description}</p>
+                    <Link href="/sign-up" className={plan.featured ? "btn btn-primary" : "btn"}>
+                      {plan.code === FREE_PLAN ? "Empezar gratis" : `Elegir ${plan.name}`}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className={styles.included}>
               <h3>En todos los planes</h3>
               <ul>
@@ -369,8 +349,9 @@ export function Landing() {
               </ul>
             </div>
             <p className={styles.fineprint}>
-              Precios en dólares, más IVA. Pagando el año completo, dos meses van por nuestra cuenta. La firma
-              electrónica (.p12) se compra aparte a una entidad de certificación.
+              {plans === null ? null : "Precios en dólares, más IVA. "}
+              {plans !== null && yearSavesTwoMonths(plans) ? "Pagando el año completo, dos meses van por nuestra cuenta. " : null}
+              La firma electrónica (.p12) se compra aparte a una entidad de certificación.
             </p>
           </div>
         </section>
