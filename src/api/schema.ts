@@ -181,7 +181,7 @@ export interface paths {
         /** Empresas en las que el usuario tiene una membresía activa. */
         get: operations["listTenants"];
         put?: never;
-        /** Crea una empresa; quien la crea queda como OWNER y la empresa entra en su cuenta (Gratis y activa si es la primera). Si el plan de la cuenta no admite otra empresa, 403 COMPANY_LIMIT_REACHED. */
+        /** Crea una empresa; quien la crea queda como OWNER y la empresa entra en su cuenta (Gratis y activa si es la primera). Cada cuenta lleva una sola empresa, con cualquier plan: si ya tiene una, 403 COMPANY_LIMIT_REACHED. */
         post: operations["createTenant"];
         delete?: never;
         options?: never;
@@ -908,7 +908,7 @@ export interface components {
          */
         Submodule: "INVOICE" | "DEBIT_NOTE" | "CREDIT_NOTE" | "DELIVERY_GUIDE" | "PURCHASE_SETTLEMENT" | "WITHHOLDING";
         /**
-         * @description Plan de la cuenta. Fija cuántos comprobantes autorizados en producción entran al mes, sumando todas sus empresas (FREE 15, ENTREPRENEUR 80, SME 250, ENTERPRISE sin límite), y cuántas empresas puede crear (FREE 1, ENTREPRENEUR 1, SME 3, ENTERPRISE 10). Al llegar al cupo, emitir en producción responde 403 DOCUMENT_QUOTA_REACHED hasta el mes siguiente o hasta subir de plan; los que siguen en trámite apartan su lugar. El ambiente de pruebas no cuenta.
+         * @description Plan de la cuenta. Fija cuántos comprobantes autorizados en producción entran al mes, sumando todas sus empresas (FREE 15, ENTREPRENEUR 80, SME 250, ENTERPRISE sin límite). Al llegar al cupo, emitir en producción responde 403 DOCUMENT_QUOTA_REACHED hasta el mes siguiente o hasta subir de plan; los que siguen en trámite apartan su lugar. El ambiente de pruebas no cuenta.
          * @enum {string}
          */
         SubscriptionPlan: "FREE" | "ENTREPRENEUR" | "SME" | "ENTERPRISE";
@@ -937,9 +937,11 @@ export interface components {
             documentsUsed: number;
             /** @description Cupo del plan para el mes; null sin límite. */
             documentsQuota: number | null;
-            /** @description Empresas de la cuenta. */
+            /** @description Autorizados en el ambiente de pruebas en el mismo periodo. Informativo; no cuentan para el cupo. */
+            testDocuments: number;
+            /** @description Empresas de la cuenta. Puede pasar del límite si las creó cuando el plan admitía varias. */
             companiesUsed: number;
-            /** @description Empresas que admite el plan. */
+            /** @description Empresas que puede crear la cuenta; una */
             companiesLimit: number;
             /** Format: date-time */
             updatedAt: string;
@@ -959,9 +961,11 @@ export interface components {
             documentsUsed: number;
             /** @description Cupo del plan para el mes; null sin límite. */
             documentsQuota: number | null;
-            /** @description Empresas de la cuenta. */
+            /** @description Autorizados en el ambiente de pruebas en el mismo periodo. Informativo; no cuentan para el cupo. */
+            testDocuments: number;
+            /** @description Empresas de la cuenta. Puede pasar del límite si las creó cuando el plan admitía varias. */
             companiesUsed: number;
-            /** @description Empresas que admite el plan. */
+            /** @description Empresas que puede crear la cuenta; una */
             companiesLimit: number;
         };
         UpdateSubscriptionRequest: {

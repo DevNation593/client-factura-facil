@@ -44,7 +44,7 @@ const MESSAGES: Record<string, string> = {
   SUBSCRIPTION_INACTIVE: "La suscripción de su cuenta está suspendida o vencida. Comuníquese con el administrador de la plataforma.",
   MODULE_NOT_ENABLED: "Este tipo de comprobante no está habilitado en el plan de su empresa.",
   DOCUMENT_QUOTA_REACHED: "Llegó al cupo de comprobantes de su plan este mes. Suba de plan o espere al mes siguiente; en el ambiente de pruebas puede seguir emitiendo.",
-  COMPANY_LIMIT_REACHED: "Su plan no admite más empresas. Suba de plan para crear otra.",
+  COMPANY_LIMIT_REACHED: "Cada cuenta lleva una sola empresa, y la suya ya tiene una.",
   TENANT_REQUIRED: "Elija la empresa con la que quiere trabajar.",
   TENANT_FORBIDDEN: "Ya no tiene acceso a esa empresa. Elija otra.",
   NOT_FOUND: "No se encontró lo que buscaba.",

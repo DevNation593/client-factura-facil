@@ -10,13 +10,15 @@ import { Skeleton } from "@/components/Skeleton";
 import { ROLE_LABELS } from "@/lib/roles";
 import { useTenant } from "@/lib/tenantContext";
 
-/** Elegir la empresa con la que se trabaja, o crear una nueva. */
+/** Elegir la empresa con la que se trabaja, o crear la suya: cada cuenta lleva una sola. */
 export default function EmpresasPage() {
   const { tenants, active, loading, error, select, reload } = useTenant();
   const router = useRouter();
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<unknown>(undefined);
+
+  const canCreate = !loading && !error && !tenants.some((tenant) => tenant.role === "OWNER");
 
   function use(id: string) {
     select(id);
@@ -88,19 +90,23 @@ export default function EmpresasPage() {
         </div>
       ) : null}
 
-      <h2>Crear una empresa</h2>
-      <p className="lead">Quien la crea queda como propietario.</p>
-      <form className="form" onSubmit={create}>
-        <Field label="Nombre de la empresa" className="wide">
-          <input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} required />
-        </Field>
-        <div className="actions wide">
-          <button type="submit" className="btn btn-primary" disabled={saving}>
-            Crear empresa
-          </button>
-        </div>
-      </form>
-      <ErrorNotice error={failure} />
+      {canCreate ? (
+        <>
+          <h2>Crear una empresa</h2>
+          <p className="lead">Quien la crea queda como propietario.</p>
+          <form className="form" onSubmit={create}>
+            <Field label="Nombre de la empresa" className="wide">
+              <input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} required />
+            </Field>
+            <div className="actions wide">
+              <button type="submit" className="btn btn-primary" disabled={saving}>
+                Crear empresa
+              </button>
+            </div>
+          </form>
+          <ErrorNotice error={failure} />
+        </>
+      ) : null}
     </>
   );
 }
