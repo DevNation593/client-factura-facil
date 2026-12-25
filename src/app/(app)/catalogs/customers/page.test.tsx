@@ -167,4 +167,37 @@ describe("Clientes", () => {
     expect(api.to("DELETE", `/customers/${customer(1).id}`)).toHaveLength(1);
     confirm.mockRestore();
   });
+
+  it("loads customers from a spreadsheet and shows them", async () => {
+    let loaded = false;
+    const result = { id: "1", kind: "CUSTOMERS", fileName: "a.xlsx", createdBy: null, createdAt: "2026-12-25T15:00:00Z", rowCount: 55, created: 12, updated: 3, unchanged: 40 };
+    const api = stubApi({
+      "GET /catalogs/identification-types": () => json(200, TYPES),
+      "GET /customers": () => page(loaded ? [customer(1)] : []),
+      "POST /catalog-imports/customers/preview": () => json(200, { rowCount: 55, created: 12, updated: 3, unchanged: 40, errorCount: 0, errors: [], review: "a".repeat(64) }),
+      "POST /catalog-imports/customers": () => {
+        loaded = true;
+        return json(201, result);
+      },
+    });
+    renderWithTenant(<ClientesPage />);
+    expect(await screen.findByText(/o cárguelos con «Cargar desde Excel»/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cargar desde Excel" }));
+    expect(screen.getByRole("dialog", { name: "Cargar clientes desde Excel" })).toBeInTheDocument();
+    await userEvent.upload(screen.getByLabelText("Archivo de Excel (.xlsx)"), new File(["x"], "a.xlsx"));
+    await userEvent.click(screen.getByRole("button", { name: "Revisar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirmar carga" }));
+
+    expect(await screen.findByText("Carga terminada: 12 creados, 3 actualizados y 40 sin cambios.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findAllByRole("row")).toHaveLength(2);
+    expect(api.to("GET", "/customers").at(-1)?.query.get("page")).toBe("0");
+  });
+
+  it.each([["BILLER", true], ["AUDITOR", false]] as const)("offers the load only to who can register: %s", async (role, allowed) => {
+    stubApi({ "GET /catalogs/identification-types": () => json(200, TYPES), "GET /customers": () => page([customer(1)]) });
+    renderWithTenant(<ClientesPage />, { role });
+    await screen.findAllByRole("row");
+    expect(screen.queryAllByRole("button", { name: "Cargar desde Excel" })).toHaveLength(allowed ? 1 : 0);
+  });
 });

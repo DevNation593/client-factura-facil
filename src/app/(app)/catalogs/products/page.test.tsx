@@ -31,7 +31,7 @@ describe("Productos", () => {
       },
     });
     renderWithTenant(<ProductosPage />);
-    expect(await screen.findByText("Aún no hay productos.")).toBeInTheDocument();
+    expect(await screen.findByText(/Aún no hay productos\./)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Nuevo producto" }));
     expect(screen.getByRole("dialog", { name: "Nuevo producto" })).toBeInTheDocument();
@@ -58,7 +58,7 @@ describe("Productos", () => {
       "POST /products": () => json(201, PRODUCT),
     });
     renderWithTenant(<ProductosPage />);
-    await screen.findByText("Aún no hay productos.");
+    await screen.findByText(/Aún no hay productos\./);
     await userEvent.click(screen.getByRole("button", { name: "Nuevo producto" }));
     const rate = await screen.findByLabelText("Tarifa de IVA");
     await screen.findByRole("option", { name: "15%" });
@@ -81,7 +81,7 @@ describe("Productos", () => {
       "POST /products": () => json(201, PRODUCT),
     });
     renderWithTenant(<ProductosPage />);
-    await screen.findByText("Aún no hay productos.");
+    await screen.findByText(/Aún no hay productos\./);
     await userEvent.click(screen.getByRole("button", { name: "Nuevo producto" }));
     await userEvent.type(screen.getByLabelText("Código"), "SRV-001");
     await userEvent.type(screen.getByLabelText("Nombre"), "Servicio");
@@ -111,7 +111,7 @@ describe("Productos", () => {
       "POST /products": () => problem(409, "PRODUCT_SKU_TAKEN"),
     });
     renderWithTenant(<ProductosPage />);
-    await screen.findByText("Aún no hay productos.");
+    await screen.findByText(/Aún no hay productos\./);
 
     await userEvent.click(screen.getByRole("button", { name: "Nuevo producto" }));
     await userEvent.type(screen.getByLabelText("Código"), "SRV-001");
@@ -130,7 +130,7 @@ describe("Productos", () => {
       "GET /products": (call) => (call.query.get("q") === "srv" ? page([PRODUCT]) : page([])),
     });
     renderWithTenant(<ProductosPage />);
-    await screen.findByText("Aún no hay productos.");
+    await screen.findByText(/Aún no hay productos\./);
 
     await userEvent.type(screen.getByLabelText("Buscar producto"), "srv");
 
@@ -182,8 +182,41 @@ describe("Productos", () => {
     });
     renderWithTenant(<ProductosPage />);
     await userEvent.click(await screen.findByRole("button", { name: "Eliminar a Servicio de consultoría" }));
-    expect(await screen.findByText("Aún no hay productos.")).toBeInTheDocument();
+    expect(await screen.findByText(/Aún no hay productos\./)).toBeInTheDocument();
     expect(api.to("DELETE", `/products/${PRODUCT.id}`)).toHaveLength(1);
     confirm.mockRestore();
+  });
+
+  it("loads products from a spreadsheet and shows them", async () => {
+    let loaded = false;
+    const result = { id: "1", kind: "PRODUCTS", fileName: "a.xlsx", createdBy: null, createdAt: "2026-12-25T15:00:00Z", rowCount: 55, created: 12, updated: 3, unchanged: 40 };
+    const api = stubApi({
+      "GET /catalogs/tax-rates": () => json(200, RATES),
+      "GET /products": () => page(loaded ? [PRODUCT] : []),
+      "POST /catalog-imports/products/preview": () => json(200, { rowCount: 55, created: 12, updated: 3, unchanged: 40, errorCount: 0, errors: [], review: "a".repeat(64) }),
+      "POST /catalog-imports/products": () => {
+        loaded = true;
+        return json(201, result);
+      },
+    });
+    renderWithTenant(<ProductosPage />);
+    expect(await screen.findByText(/o cárguelos con «Cargar desde Excel»/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cargar desde Excel" }));
+    expect(screen.getByRole("dialog", { name: "Cargar productos desde Excel" })).toBeInTheDocument();
+    await userEvent.upload(screen.getByLabelText("Archivo de Excel (.xlsx)"), new File(["x"], "a.xlsx"));
+    await userEvent.click(screen.getByRole("button", { name: "Revisar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirmar carga" }));
+
+    expect(await screen.findByText("Carga terminada: 12 creados, 3 actualizados y 40 sin cambios.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findAllByRole("row")).toHaveLength(2);
+    expect(api.to("GET", "/products").at(-1)?.query.get("page")).toBe("0");
+  });
+
+  it.each([["ADMIN", true], ["BILLER", false], ["AUDITOR", false]] as const)("offers the load only to who can register: %s", async (role, allowed) => {
+    stubApi({ "GET /catalogs/tax-rates": () => json(200, RATES), "GET /products": () => page([PRODUCT]) });
+    renderWithTenant(<ProductosPage />, { role });
+    await screen.findAllByRole("row");
+    expect(screen.queryAllByRole("button", { name: "Cargar desde Excel" })).toHaveLength(allowed ? 1 : 0);
   });
 });

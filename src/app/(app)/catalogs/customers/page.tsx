@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { api, unwrap } from "@/api/client";
+import { CatalogImportForm, importSummary, type CatalogImport } from "@/components/CatalogImportForm";
 import { CustomerForm, type Customer } from "@/components/CustomerForm";
 import { EmptyState } from "@/components/EmptyState";
 import { Field } from "@/components/Field";
@@ -30,6 +31,7 @@ export default function ClientesPage() {
     [active?.id, q, page],
   );
   const [editing, setEditing] = useState<Editing | undefined>(undefined);
+  const [importing, setImporting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | undefined>(undefined);
   const [error, setError] = useState<unknown>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
@@ -48,6 +50,23 @@ export default function ClientesPage() {
     setNotice(`Cliente ${editing?.mode === "edit" ? "actualizado" : "registrado"}: ${customer.name}.`);
     setEditing(undefined);
     await customers.reload({ quiet: true });
+  }
+
+  function openImport() {
+    setImporting(true);
+    setError(undefined);
+    setNotice(undefined);
+  }
+
+  async function imported(result: CatalogImport) {
+    setImporting(false);
+    setNotice(`Carga terminada: ${importSummary(result)}.`);
+    if (page > 0) {
+      setPage(0);
+    }
+    else {
+      await customers.reload({ quiet: true });
+    }
   }
 
   async function remove(customer: Customer) {
@@ -79,9 +98,14 @@ export default function ClientesPage() {
       <div className="sheet-head">
         <h1>Clientes</h1>
         {canBill(active) ? (
-          <button type="button" className="btn btn-primary" onClick={() => openForm({ mode: "new" })}>
-            Nuevo cliente
-          </button>
+          <div className="actions">
+            <button type="button" className="btn" onClick={openImport}>
+              Cargar desde Excel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => openForm({ mode: "new" })}>
+              Nuevo cliente
+            </button>
+          </div>
         ) : null}
       </div>
       {notice ? <Notice kind="success">{notice}</Notice> : null}
@@ -102,7 +126,7 @@ export default function ClientesPage() {
       <ErrorNotice error={customers.error} />
       {customers.data && customers.data.items.length === 0 ? (
         <EmptyState icon="users">
-          {q ? "Ningún cliente coincide con la búsqueda." : canBill(active) ? "Aún no hay clientes. Registre el primero con «Nuevo cliente»." : "Aún no hay clientes."}
+          {q ? "Ningún cliente coincide con la búsqueda." : canBill(active) ? "Aún no hay clientes. Registre el primero con «Nuevo cliente» o cárguelos con «Cargar desde Excel»." : "Aún no hay clientes."}
         </EmptyState>
       ) : null}
       {customers.data && customers.data.items.length > 0 ? (
@@ -148,6 +172,9 @@ export default function ClientesPage() {
           onSaved={(customer) => void saved(customer)}
           onCancel={() => setEditing(undefined)}
         />
+      </Modal>
+      <Modal title="Cargar clientes desde Excel" open={importing} onClose={() => setImporting(false)} wide>
+        <CatalogImportForm kind="customers" onImported={(result) => void imported(result)} onCancel={() => setImporting(false)} />
       </Modal>
     </>
   );

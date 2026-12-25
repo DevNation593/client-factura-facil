@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { api, unwrap } from "@/api/client";
+import { CatalogImportForm, importSummary, type CatalogImport } from "@/components/CatalogImportForm";
 import { EmptyState } from "@/components/EmptyState";
 import { Field } from "@/components/Field";
 import { Modal } from "@/components/Modal";
@@ -32,6 +33,7 @@ export default function ProductosPage() {
   );
   const rates = useApi(() => unwrap(api.GET("/catalogs/tax-rates")), []);
   const [editing, setEditing] = useState<Editing | undefined>(undefined);
+  const [importing, setImporting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | undefined>(undefined);
   const [error, setError] = useState<unknown>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
@@ -50,6 +52,23 @@ export default function ProductosPage() {
     setNotice(`Producto ${editing?.mode === "edit" ? "actualizado" : "registrado"}: ${product.name}.`);
     setEditing(undefined);
     await products.reload({ quiet: true });
+  }
+
+  function openImport() {
+    setImporting(true);
+    setError(undefined);
+    setNotice(undefined);
+  }
+
+  async function imported(result: CatalogImport) {
+    setImporting(false);
+    setNotice(`Carga terminada: ${importSummary(result)}.`);
+    if (page > 0) {
+      setPage(0);
+    }
+    else {
+      await products.reload({ quiet: true });
+    }
   }
 
   async function remove(product: Product) {
@@ -83,9 +102,14 @@ export default function ProductosPage() {
       <div className="sheet-head">
         <h1>Productos</h1>
         {canWrite(active) ? (
-          <button type="button" className="btn btn-primary" onClick={() => openForm({ mode: "new" })}>
-            Nuevo producto
-          </button>
+          <div className="actions">
+            <button type="button" className="btn" onClick={openImport}>
+              Cargar desde Excel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => openForm({ mode: "new" })}>
+              Nuevo producto
+            </button>
+          </div>
         ) : null}
       </div>
       {notice ? <Notice kind="success">{notice}</Notice> : null}
@@ -105,7 +129,9 @@ export default function ProductosPage() {
       </form>
       <ErrorNotice error={products.error} />
       {products.data && products.data.items.length === 0 ? (
-        <EmptyState icon="box">{q ? "Ningún producto coincide con la búsqueda." : "Aún no hay productos."}</EmptyState>
+        <EmptyState icon="box">
+          {q ? "Ningún producto coincide con la búsqueda." : canWrite(active) ? "Aún no hay productos. Registre el primero con «Nuevo producto» o cárguelos con «Cargar desde Excel»." : "Aún no hay productos."}
+        </EmptyState>
       ) : null}
       {products.data && products.data.items.length > 0 ? (
         <div className="table-scroll">
@@ -156,6 +182,9 @@ export default function ProductosPage() {
           onSaved={(product) => void saved(product)}
           onCancel={() => setEditing(undefined)}
         />
+      </Modal>
+      <Modal title="Cargar productos desde Excel" open={importing} onClose={() => setImporting(false)} wide>
+        <CatalogImportForm kind="products" onImported={(result) => void imported(result)} onCancel={() => setImporting(false)} />
       </Modal>
     </>
   );
