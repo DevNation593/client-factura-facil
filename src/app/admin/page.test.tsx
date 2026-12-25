@@ -25,6 +25,8 @@ const ANDINA = {
   testDocuments: 12,
   companiesUsed: 2,
   companiesLimit: 1,
+  paymentStatus: "DUE_SOON",
+  lastPayment: { paidOn: "2026-12-01", amount: "10.35" },
   updatedAt: "2026-12-01T10:00:00Z",
 };
 
@@ -49,7 +51,9 @@ describe("Panel de administración", () => {
     const row = (await screen.findByText("Comercial Andina")).closest("tr")!;
     expect(within(row).getByText("Pyme")).toBeInTheDocument();
     expect(within(row).getByText("Activa")).toBeInTheDocument();
-    expect(within(row).getByText("30/06/2027")).toBeInTheDocument();
+    expect(within(row).getByText("Vigente hasta el 30/06/2027")).toBeInTheDocument();
+    expect(within(row).getByText("Por vencer")).toBeInTheDocument();
+    expect(within(row).getByText("Pagó $10.35 el 01/12/2026")).toBeInTheDocument();
     expect(within(row).getByText("120 de 250")).toBeInTheDocument();
     // Las de pruebas se ven aparte: no cuentan para el cupo.
     expect(within(row).getByText("12 de pruebas, no cuentan")).toBeInTheDocument();
@@ -126,10 +130,42 @@ describe("Panel de administración", () => {
     await screen.findByText("Comercial Andina");
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Estado" }), "TRIAL");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Pago" }), "OVERDUE");
     await userEvent.type(screen.getByLabelText("Buscar empresa"), "1790");
 
     await waitFor(() => expect(api.to("GET", "/admin/subscriptions").at(-1)?.query.get("q")).toBe("1790"));
     expect(api.to("GET", "/admin/subscriptions").at(-1)?.query.get("status")).toBe("TRIAL");
+    expect(api.to("GET", "/admin/subscriptions").at(-1)?.query.get("payment")).toBe("OVERDUE");
+  });
+
+  it("opens a company's payments and refreshes its row after voiding one", async () => {
+    const payment = {
+      id: "22222222-2222-4222-8222-222222222222", plan: "SME", planName: "Pyme", period: "MONTHLY", amount: "10.35", paidOn: "2026-12-01",
+      method: "CASH", reference: null, note: null, coversFrom: "2027-06-01", coversTo: "2027-06-30", registeredAt: "2026-12-01T10:00:00Z",
+      registeredBy: "admin@example.test", voidedAt: null, voidedBy: null, voidReason: null, voidable: true,
+    };
+    let stored: object = ANDINA;
+    stubApi({
+      "GET /auth/me": () => json(200, { ...ME, platformAdmin: true }),
+      "GET /admin/subscriptions": () => page([stored]),
+      "GET /admin/plans": () => json(200, []),
+      "GET /admin/subscriptions/:id/payments": () => page([payment]),
+      "POST /admin/subscriptions/:id/payments/:payment/void": () => {
+        stored = { ...ANDINA, validUntil: "2027-05-31", paymentStatus: "OVERDUE", lastPayment: null };
+        return json(200, { payment, subscriptionRestored: true });
+      },
+    });
+    renderPanel();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Pagos de Comercial Andina" }));
+    const dialog = screen.getByRole("dialog", { name: "Pagos" });
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Anular el pago del 01/12/2026" }));
+    await userEvent.type(within(dialog).getByLabelText("Motivo"), "Duplicado");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Anular pago" }));
+
+    // La ventana sigue abierta, ya con la vigencia nueva.
+    expect(await within(dialog).findByText(/Vigente hasta el 31\/05\/2027/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/volvió al plan y la vigencia/)).toBeInTheDocument();
   });
 
   it("shows nothing of the panel to an account that does not administer the platform", async () => {
