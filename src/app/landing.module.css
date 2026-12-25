@@ -552,7 +552,7 @@
   padding: 0;
 }
 
-/* Planes: cuatro columnas iguales; el recomendado se levanta sobre los demás. */
+/* Planes: columnas iguales, hasta cuatro por fila; el recomendado se levanta sobre los demás. */
 .plans {
   align-items: stretch;
   display: grid;
