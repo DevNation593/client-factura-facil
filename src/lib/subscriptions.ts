@@ -2,7 +2,6 @@ import type { components } from "@/api/schema";
 
 export type Subscription = components["schemas"]["Subscription"];
 export type Submodule = components["schemas"]["Submodule"];
-export type SubscriptionPlan = components["schemas"]["SubscriptionPlan"];
 export type SubscriptionStatus = components["schemas"]["SubscriptionStatus"];
 
 /** Submódulos de comprobantes que se asignan a una empresa, en el orden en que se muestran. */
@@ -17,17 +16,7 @@ export const SUBMODULES: { code: Submodule; label: string }[] = [
 
 export const SUBMODULE_LABELS: Record<string, string> = Object.fromEntries(SUBMODULES.map((module) => [module.code, module.label]));
 
-/** Los planes de la portada. */
-export const PLANS: { code: SubscriptionPlan; label: string }[] = [
-  { code: "FREE", label: "Gratis" },
-  { code: "ENTREPRENEUR", label: "Emprendedor" },
-  { code: "SME", label: "Pyme" },
-  { code: "ENTERPRISE", label: "Empresa" },
-];
-
-export const PLAN_LABELS: Record<string, string> = Object.fromEntries(PLANS.map((plan) => [plan.code, plan.label]));
-
-/** Lo usado del cupo del mes: «3 de 15», o «3 · sin límite» en el plan Empresa (cupo nulo). */
+/** Lo usado del cupo del mes: «3 de 15», o «3 · sin límite» si el plan no lo tiene (cupo nulo). */
 export function describeUsage(used: number, quota: number | null): string {
   return quota === null ? `${used} · sin límite` : `${used} de ${quota}`;
 }
