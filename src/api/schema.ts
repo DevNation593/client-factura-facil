@@ -468,6 +468,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalog-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historial de cargas desde Excel de la empresa activa, de la más reciente a la más antigua. Cualquier miembro; no admite API key. */
+        get: operations["listCatalogImports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog-imports/templates/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plantilla de Excel para cargar clientes o productos, con las listas del catálogo. Cualquier miembro; no admite API key. */
+        get: operations["getCatalogImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog-imports/{kind}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revisa un Excel sin guardar nada: cuántos registros se crearían, se actualizarían o quedarían igual, y qué filas tienen errores. Clientes: OWNER, ADMIN o BILLER. Productos: OWNER o ADMIN. No admite API key. */
+        post: operations["previewCatalogImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog-imports/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Guarda lo revisado, todo o nada, y lo anota en el historial. Un registro que ya existe se actualiza; una celda opcional vacía conserva su dato. Mismos roles que la revisión. No admite API key. */
+        post: operations["confirmCatalogImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/emission-points/{id}/sequence": {
         parameters: {
             query?: never;
@@ -865,7 +933,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Suscripciones de todas las empresas que tienen cuenta, por nombre de la empresa, paginadas; q busca por nombre de la empresa, comienzo del RUC o correo de la cuenta; status filtra por el estado de la cuenta. Solo platformAdmin. */
+        /** Suscripciones de todas las empresas que tienen cuenta, por nombre de la empresa, paginadas; q busca por nombre de la empresa, comienzo del RUC o correo de la cuenta; status filtra por el estado de la cuenta y payment por cómo va su pago. Solo platformAdmin. */
         get: operations["listSubscriptions"];
         put?: never;
         post?: never;
@@ -889,6 +957,46 @@ export interface paths {
         /** Cambia el plan, el estado y la vigencia de la cuenta que paga la empresa (valen para todas sus empresas) y los submódulos de la empresa, con su evento de auditoría en la empresa. Desde ese momento una cuenta suspendida, cancelada o vencida no emite (403 SUBSCRIPTION_INACTIVE), ni una empresa un tipo de comprobante cuyo submódulo no tiene (403 MODULE_NOT_ENABLED). Los submódulos repetidos cuentan una vez. Pasar la cuenta a un plan que no existe o que ya no se ofrece responde 422 PLAN_NOT_AVAILABLE; conservar el que ya tiene, no. Solo platformAdmin. */
         put: operations["updateSubscription"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/subscriptions/{tenantId}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantId: string;
+            };
+            cookie?: never;
+        };
+        /** Pagos de la cuenta que paga la empresa, del último al primero, paginados, también los anulados; 404 si la empresa no existe o no tiene cuenta. Solo platformAdmin. */
+        get: operations["listSubscriptionPayments"];
+        put?: never;
+        /** Registra un pago recibido, con su evento de auditoría, y deja la cuenta ACTIVE con el plan pagado y vigente hasta el último día que cubre, aunque estuviera suspendida o cancelada. Cubre un mes o un año desde el día siguiente a la vigencia, si la cuenta estaba vigente el día del pago; si no, desde ese día. Un plan sin precio para ese periodo responde 422 PLAN_PERIOD_NOT_AVAILABLE; uno que no existe o que ya no se ofrece y la cuenta no tiene, 422 PLAN_NOT_AVAILABLE. Solo platformAdmin. */
+        post: operations["registerSubscriptionPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/subscriptions/{tenantId}/payments/{paymentId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantId: string;
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anula el último pago en pie de la cuenta y la devuelve al plan, el estado y la vigencia que tenía antes, con su evento de auditoría. Si alguien cambió la suscripción después del pago, no la toca (subscriptionRestored false). Uno anterior responde 409 PAYMENT_NOT_LAST; uno ya anulado, 409 PAYMENT_ALREADY_VOIDED. El pago anulado sigue en la lista. Solo platformAdmin. */
+        post: operations["voidSubscriptionPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1015,6 +1123,73 @@ export interface components {
          * @enum {string}
          */
         SubscriptionStatus: "TRIAL" | "ACTIVE" | "SUSPENDED" | "CANCELLED";
+        /**
+         * @description Cómo va el pago de la cuenta: FREE, el plan no cuesta; NO_DATE, plan de pago sin vencimiento; CURRENT, vence en más de 7 días; DUE_SOON, vence en 7 días o menos; OVERDUE, ya venció.
+         * @enum {string}
+         */
+        PaymentStatus: "FREE" | "NO_DATE" | "CURRENT" | "DUE_SOON" | "OVERDUE";
+        /** @enum {string} */
+        PaymentPeriod: "MONTHLY" | "YEARLY";
+        /** @enum {string} */
+        SubscriptionPaymentMethod: "TRANSFER" | "DEPOSIT" | "CASH" | "CARD" | "OTHER";
+        SubscriptionPayment: {
+            /** Format: uuid */
+            id: string;
+            plan: components["schemas"]["SubscriptionPlan"];
+            /** @description Nombre actual del plan. */
+            planName: string;
+            period: components["schemas"]["PaymentPeriod"];
+            /** @description Lo recibido, en dólares con 2 decimales. */
+            amount: string;
+            /** Format: date */
+            paidOn: string;
+            method: components["schemas"]["SubscriptionPaymentMethod"];
+            reference: string | null;
+            note: string | null;
+            /** Format: date */
+            coversFrom: string;
+            /**
+             * Format: date
+             * @description Último día que cubre.
+             */
+            coversTo: string;
+            /** Format: date-time */
+            registeredAt: string;
+            /** @description Correo de quien lo registró. */
+            registeredBy: string;
+            /**
+             * Format: date-time
+             * @description Null si sigue en pie.
+             */
+            voidedAt: string | null;
+            /** @description Correo de quien lo anuló. */
+            voidedBy: string | null;
+            voidReason: string | null;
+            /** @description Si se puede anular; solo el último que sigue en pie. */
+            voidable: boolean;
+        };
+        RegisterPaymentRequest: {
+            plan: components["schemas"]["SubscriptionPlan"];
+            period: components["schemas"]["PaymentPeriod"];
+            /** @description Lo recibido, mayor que cero. */
+            amount: string;
+            /**
+             * Format: date
+             * @description Día del pago (Ecuador); no puede ser futuro.
+             */
+            paidOn: string;
+            method: components["schemas"]["SubscriptionPaymentMethod"];
+            reference?: string | null;
+            note?: string | null;
+        };
+        VoidPaymentRequest: {
+            reason: string;
+        };
+        VoidedPayment: {
+            payment: components["schemas"]["SubscriptionPayment"];
+            /** @description Si la cuenta volvió a como estaba antes del pago; false si alguien cambió su suscripción después. */
+            subscriptionRestored: boolean;
+        };
         Subscription: {
             /** Format: uuid */
             tenantId: string;
@@ -1043,6 +1218,13 @@ export interface components {
             companiesUsed: number;
             /** @description Empresas que puede crear la cuenta; una */
             companiesLimit: number;
+            paymentStatus: components["schemas"]["PaymentStatus"];
+            /** @description El último pago sin anular de la cuenta. */
+            lastPayment: {
+                /** Format: date */
+                paidOn: string;
+                amount: string;
+            } | null;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -1084,7 +1266,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            errorCode: "UNAUTHENTICATED" | "CREDENTIALS_AMBIGUOUS" | "API_KEY_NOT_ALLOWED" | "API_KEY_LIMIT" | "API_KEY_NAME_TAKEN" | "API_KEY_NOT_FOUND" | "FORBIDDEN" | "TENANT_REQUIRED" | "TENANT_HEADER_INVALID" | "TENANT_FORBIDDEN" | "ROLE_FORBIDDEN" | "SUBSCRIPTION_INACTIVE" | "MODULE_NOT_ENABLED" | "DOCUMENT_QUOTA_REACHED" | "COMPANY_LIMIT_REACHED" | "PLAN_NAME_TAKEN" | "PLAN_NOT_AVAILABLE" | "FREE_PLAN_FIXED" | "NOT_FOUND" | "VALIDATION_FAILED" | "MALFORMED_REQUEST" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "REQUEST_REJECTED" | "RUC_ALREADY_REGISTERED" | "ESTABLISHMENT_CODE_TAKEN" | "EMISSION_POINT_CODE_TAKEN" | "IDENTIFICATION_TYPE_UNKNOWN" | "IDENTIFICATION_INVALID" | "CUSTOMER_ALREADY_EXISTS" | "TAX_RATE_UNKNOWN" | "PRODUCT_SKU_TAKEN" | "SEQUENCE_ALREADY_USED" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_KEY_REUSED" | "UNSUPPORTED_CURRENCY" | "INVALID_ISSUE_DATE" | "EMISSION_POINT_DISABLED" | "INVALID_LINE" | "AMOUNT_TOO_LARGE" | "INVALID_PAYMENT" | "CERTIFICATE_UNREADABLE" | "CERTIFICATE_NO_PRIVATE_KEY" | "CERTIFICATE_AMBIGUOUS" | "CERTIFICATE_EXPIRED" | "CERTIFICATE_NOT_YET_VALID" | "CERTIFICATE_KEY_UNSUPPORTED" | "CERTIFICATE_KEY_MISMATCH" | "DOCUMENT_NOT_RETRYABLE" | "DOCUMENT_NOT_AUTHORIZED" | "DELIVERY_DISABLED" | "DELIVERY_LIMIT_REACHED" | "DELIVERY_RECIPIENT_MISSING" | "RIMPE_REGIME_UNSUPPORTED" | "PRODUCTION_NOT_ENABLED" | "RATE_LIMITED" | "REPLACED_DOCUMENT_NOT_REJECTED" | "WEBHOOKS_DISABLED" | "WEBHOOK_URL_NOT_ALLOWED" | "WEBHOOK_LIMIT_REACHED" | "WEBHOOK_DELIVERY_NOT_RETRYABLE" | "WEBHOOK_SUBSCRIPTION_DISABLED" | "REPLACED_DOCUMENT_OTHER_ISSUER" | "DOCUMENT_ALREADY_REPLACED" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "INVALID_REFRESH_TOKEN" | "INVALID_LINK" | "WEAK_PASSWORD" | "INVALID_CURRENT_PASSWORD" | "PRODUCTION_REQUIREMENTS_NOT_MET" | "PAYMENT_METHOD_UNKNOWN" | "PAYMENTS_MISMATCH" | "INVALID_PAYMENT_TERM" | "FINAL_CONSUMER_LIMIT_EXCEEDED" | "SEQUENCE_EXHAUSTED" | "INTERNAL_ERROR";
+            errorCode: "UNAUTHENTICATED" | "CREDENTIALS_AMBIGUOUS" | "API_KEY_NOT_ALLOWED" | "API_KEY_LIMIT" | "API_KEY_NAME_TAKEN" | "API_KEY_NOT_FOUND" | "FORBIDDEN" | "TENANT_REQUIRED" | "TENANT_HEADER_INVALID" | "TENANT_FORBIDDEN" | "ROLE_FORBIDDEN" | "SUBSCRIPTION_INACTIVE" | "MODULE_NOT_ENABLED" | "DOCUMENT_QUOTA_REACHED" | "COMPANY_LIMIT_REACHED" | "PLAN_NAME_TAKEN" | "PLAN_NOT_AVAILABLE" | "FREE_PLAN_FIXED" | "PLAN_PERIOD_NOT_AVAILABLE" | "PAYMENT_NOT_LAST" | "PAYMENT_ALREADY_VOIDED" | "NOT_FOUND" | "VALIDATION_FAILED" | "MALFORMED_REQUEST" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "REQUEST_REJECTED" | "RUC_ALREADY_REGISTERED" | "ESTABLISHMENT_CODE_TAKEN" | "EMISSION_POINT_CODE_TAKEN" | "IDENTIFICATION_TYPE_UNKNOWN" | "IDENTIFICATION_INVALID" | "CUSTOMER_ALREADY_EXISTS" | "TAX_RATE_UNKNOWN" | "PRODUCT_SKU_TAKEN" | "CATALOG_IMPORT_FILE_INVALID" | "CATALOG_IMPORT_HAS_ERRORS" | "CATALOG_IMPORT_NO_CHANGES" | "CATALOG_IMPORT_STALE" | "SEQUENCE_ALREADY_USED" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_KEY_REUSED" | "UNSUPPORTED_CURRENCY" | "INVALID_ISSUE_DATE" | "EMISSION_POINT_DISABLED" | "INVALID_LINE" | "AMOUNT_TOO_LARGE" | "INVALID_PAYMENT" | "CERTIFICATE_UNREADABLE" | "CERTIFICATE_NO_PRIVATE_KEY" | "CERTIFICATE_AMBIGUOUS" | "CERTIFICATE_EXPIRED" | "CERTIFICATE_NOT_YET_VALID" | "CERTIFICATE_KEY_UNSUPPORTED" | "CERTIFICATE_KEY_MISMATCH" | "DOCUMENT_NOT_RETRYABLE" | "DOCUMENT_NOT_AUTHORIZED" | "DELIVERY_DISABLED" | "DELIVERY_LIMIT_REACHED" | "DELIVERY_RECIPIENT_MISSING" | "RIMPE_REGIME_UNSUPPORTED" | "PRODUCTION_NOT_ENABLED" | "RATE_LIMITED" | "REPLACED_DOCUMENT_NOT_REJECTED" | "WEBHOOKS_DISABLED" | "WEBHOOK_URL_NOT_ALLOWED" | "WEBHOOK_LIMIT_REACHED" | "WEBHOOK_DELIVERY_NOT_RETRYABLE" | "WEBHOOK_SUBSCRIPTION_DISABLED" | "REPLACED_DOCUMENT_OTHER_ISSUER" | "DOCUMENT_ALREADY_REPLACED" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "INVALID_REFRESH_TOKEN" | "INVALID_LINK" | "WEAK_PASSWORD" | "INVALID_CURRENT_PASSWORD" | "PRODUCTION_REQUIREMENTS_NOT_MET" | "PAYMENT_METHOD_UNKNOWN" | "PAYMENTS_MISMATCH" | "INVALID_PAYMENT_TERM" | "FINAL_CONSUMER_LIMIT_EXCEEDED" | "SEQUENCE_EXHAUSTED" | "INTERNAL_ERROR";
             correlationId: string;
             /** @description Con VALIDATION_FAILED, WEAK_PASSWORD e INVALID_CURRENT_PASSWORD. */
             errors?: {
@@ -1157,6 +1339,56 @@ export interface components {
             name: string;
             unitPrice: components["schemas"]["Decimal"];
             ivaRateCode: string;
+        };
+        /** @enum {string} */
+        CatalogImportKindPath: "customers" | "products";
+        CatalogImportFile: {
+            /** @description Nombre del archivo */
+            fileName: string;
+            /** @description El .xlsx en Base64, de hasta 700 KB sin codificar. No se conserva. */
+            content: string;
+        };
+        ConfirmCatalogImport: {
+            fileName: string;
+            /** @description El mismo archivo que se revisó. */
+            content: string;
+            /** @description El que devolvió la revisión. */
+            review: string;
+        };
+        CatalogImportRowError: {
+            /** @description Fila de Excel. */
+            row: number;
+            /** @description Encabezado de la columna. */
+            column: string;
+            /** @description Qué corregir, en español. Nunca repite el valor de la celda. */
+            message: string;
+        };
+        CatalogImportPreview: {
+            /** @description Filas con datos. */
+            rowCount: number;
+            created: number;
+            updated: number;
+            unchanged: number;
+            /** @description Errores en total. Si hay alguno, created, updated y unchanged son 0. */
+            errorCount: number;
+            errors: components["schemas"]["CatalogImportRowError"][];
+            /** @description Identifica lo revisado; hace falta para confirmar. Nulo si hay errores. */
+            review: string | null;
+        };
+        CatalogImport: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "CUSTOMERS" | "PRODUCTS";
+            fileName: string;
+            /** @description Correo de quien hizo la carga. */
+            createdBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            rowCount: number;
+            created: number;
+            updated: number;
+            unchanged: number;
         };
         SetSequenceRequest: {
             /** @enum {string} */
@@ -2961,6 +3193,162 @@ export interface operations {
             409: components["responses"]["Problem"];
         };
     };
+    listCatalogImports: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: {
+                /** @description Empresa activa. Opcional si el usuario pertenece a una sola; obligatoria si pertenece a varias (400 TENANT_REQUIRED). Una empresa ajena o inexistente responde 403 TENANT_FORBIDDEN. Con una API key es opcional y, si se envía, tiene que ser la empresa de la key (si no, 403 TENANT_FORBIDDEN). */
+                "X-Tenant-Id"?: components["parameters"]["TenantId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de cargas. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["CatalogImport"][];
+                        page: number;
+                        size: number;
+                        total: number;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    getCatalogImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa. Opcional si el usuario pertenece a una sola; obligatoria si pertenece a varias (400 TENANT_REQUIRED). Una empresa ajena o inexistente responde 403 TENANT_FORBIDDEN. Con una API key es opcional y, si se envía, tiene que ser la empresa de la key (si no, 403 TENANT_FORBIDDEN). */
+                "X-Tenant-Id"?: components["parameters"]["TenantId"];
+            };
+            path: {
+                kind: components["schemas"]["CatalogImportKindPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Archivo .xlsx, como adjunto. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    previewCatalogImport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa. Opcional si el usuario pertenece a una sola; obligatoria si pertenece a varias (400 TENANT_REQUIRED). Una empresa ajena o inexistente responde 403 TENANT_FORBIDDEN. Con una API key es opcional y, si se envía, tiene que ser la empresa de la key (si no, 403 TENANT_FORBIDDEN). */
+                "X-Tenant-Id"?: components["parameters"]["TenantId"];
+            };
+            path: {
+                kind: components["schemas"]["CatalogImportKindPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogImportFile"];
+            };
+        };
+        responses: {
+            /** @description Resultado de la revisión, también cuando hay filas con errores. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogImportPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            /** @description CATALOG_IMPORT_FILE_INVALID: no es un .xlsx legible, no sigue la plantilla, no tiene filas o pasa de 1.000 filas o de 700 KB. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirmCatalogImport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Empresa activa. Opcional si el usuario pertenece a una sola; obligatoria si pertenece a varias (400 TENANT_REQUIRED). Una empresa ajena o inexistente responde 403 TENANT_FORBIDDEN. Con una API key es opcional y, si se envía, tiene que ser la empresa de la key (si no, 403 TENANT_FORBIDDEN). */
+                "X-Tenant-Id"?: components["parameters"]["TenantId"];
+            };
+            path: {
+                kind: components["schemas"]["CatalogImportKindPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmCatalogImport"];
+            };
+        };
+        responses: {
+            /** @description Carga guardada. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogImport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            /** @description CATALOG_IMPORT_STALE: algún registro cambió desde la revisión, o esa carga ya se confirmó. No se guarda nada; hay que revisar de nuevo. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description CATALOG_IMPORT_FILE_INVALID, CATALOG_IMPORT_HAS_ERRORS (hay filas con errores) o CATALOG_IMPORT_NO_CHANGES (todo está ya registrado igual). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     setEmissionPointSequence: {
         parameters: {
             query?: never;
@@ -3954,6 +4342,7 @@ export interface operations {
                 size?: number;
                 q?: string;
                 status?: components["schemas"]["SubscriptionStatus"];
+                payment?: components["schemas"]["PaymentStatus"];
             };
             header?: never;
             path?: never;
@@ -4034,6 +4423,107 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+        };
+    };
+    listSubscriptionPayments: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path: {
+                tenantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de pagos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SubscriptionPayment"][];
+                        page: number;
+                        size: number;
+                        total: number;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    registerSubscriptionPayment: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Identifica el registro del pago (hasta 100 caracteres: letras, dígitos y . _ : -). Repetirlo con el mismo cuerpo devuelve el mismo pago; con otro cuerpo responde 409 IDEMPOTENCY_KEY_REUSED. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                tenantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterPaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Pago registrado. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionPayment"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    voidSubscriptionPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenantId: string;
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidPaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Pago anulado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoidedPayment"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     runTick: {

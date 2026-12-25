@@ -29,7 +29,7 @@ describe("Módulos y submódulos", () => {
   it("names the modules and their submodules in the order of the menu", () => {
     expect(MODULES.map((entry) => [entry.title, entry.submodules.map((submodule) => submodule.title)])).toEqual([
       ["Comprobantes", ["Facturas", "Notas de crédito", "Notas de débito", "Guías de remisión", "Liquidaciones de compra", "Retenciones"]],
-      ["Catálogos", ["Clientes", "Productos"]],
+      ["Catálogos", ["Clientes", "Productos", "Cargas"]],
       ["Configuración", ["Empresas", "Emisor", "Certificado", "Integraciones"]],
     ]);
   });

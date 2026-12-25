@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { api, unwrap } from "@/api/client";
+import { CatalogImportForm, ImportErrorNotice, importSummary, type CatalogImport } from "@/components/CatalogImportForm";
 import { EmptyState } from "@/components/EmptyState";
 import { Field } from "@/components/Field";
 import { Modal } from "@/components/Modal";
@@ -25,13 +26,18 @@ export default function ProductosPage() {
   const { active } = useTenant();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  /** Cargas terminadas: cada una vuelve a pedir la lista. */
+  const [loads, setLoads] = useState(0);
   const q = useDebounced(search.trim(), 300);
   const products = useApi(
     () => unwrap(api.GET("/products", { params: { query: { page, size: PAGE_SIZE, ...(q ? { q } : {}) } } })),
-    [active?.id, q, page],
+    [active?.id, q, page, loads],
   );
   const rates = useApi(() => unwrap(api.GET("/catalogs/tax-rates")), []);
   const [editing, setEditing] = useState<Editing | undefined>(undefined);
+  /** La ventana de carga abierta, si la hay: cada vez que se abre es otra. */
+  const [importing, setImporting] = useState<object | undefined>(undefined);
+  const [importError, setImportError] = useState<unknown>(undefined);
   const [deletingId, setDeletingId] = useState<string | undefined>(undefined);
   const [error, setError] = useState<unknown>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
@@ -43,6 +49,7 @@ export default function ProductosPage() {
   function openForm(next: Editing) {
     setEditing(next);
     setError(undefined);
+    setImportError(undefined);
     setNotice(undefined);
   }
 
@@ -50,6 +57,21 @@ export default function ProductosPage() {
     setNotice(`Producto ${editing?.mode === "edit" ? "actualizado" : "registrado"}: ${product.name}.`);
     setEditing(undefined);
     await products.reload({ quiet: true });
+  }
+
+  function openImport() {
+    setImporting({});
+    setError(undefined);
+    setImportError(undefined);
+    setNotice(undefined);
+  }
+
+  function imported(from: object, result: CatalogImport) {
+    // Si esa ventana ya se cerró, puede haber otra abierta: no es la suya.
+    setImporting((current) => (current === from ? undefined : current));
+    setNotice(`Carga terminada: ${importSummary(result)}.`);
+    setPage(0);
+    setLoads((count) => count + 1);
   }
 
   async function remove(product: Product) {
@@ -83,13 +105,19 @@ export default function ProductosPage() {
       <div className="sheet-head">
         <h1>Productos</h1>
         {canWrite(active) ? (
-          <button type="button" className="btn btn-primary" onClick={() => openForm({ mode: "new" })}>
-            Nuevo producto
-          </button>
+          <div className="actions">
+            <button type="button" className="btn" onClick={openImport}>
+              Cargar desde Excel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => openForm({ mode: "new" })}>
+              Nuevo producto
+            </button>
+          </div>
         ) : null}
       </div>
       {notice ? <Notice kind="success">{notice}</Notice> : null}
       <ErrorNotice error={error} />
+      <ImportErrorNotice error={importError} />
       <form className="form" role="search" onSubmit={(event) => event.preventDefault()}>
         <Field label="Buscar producto" hint="Por nombre o por código.">
           <input
@@ -105,7 +133,9 @@ export default function ProductosPage() {
       </form>
       <ErrorNotice error={products.error} />
       {products.data && products.data.items.length === 0 ? (
-        <EmptyState icon="box">{q ? "Ningún producto coincide con la búsqueda." : "Aún no hay productos."}</EmptyState>
+        <EmptyState icon="box">
+          {q ? "Ningún producto coincide con la búsqueda." : canWrite(active) ? "Aún no hay productos. Registre el primero con «Nuevo producto» o cárguelos con «Cargar desde Excel»." : "Aún no hay productos."}
+        </EmptyState>
       ) : null}
       {products.data && products.data.items.length > 0 ? (
         <div className="table-scroll">
@@ -156,6 +186,16 @@ export default function ProductosPage() {
           onSaved={(product) => void saved(product)}
           onCancel={() => setEditing(undefined)}
         />
+      </Modal>
+      <Modal title="Cargar productos desde Excel" open={importing !== undefined} onClose={() => setImporting(undefined)} wide>
+        {importing ? (
+          <CatalogImportForm
+            kind="products"
+            onImported={(result) => imported(importing, result)}
+            onFailedAfterClose={setImportError}
+            onCancel={() => setImporting(undefined)}
+          />
+        ) : null}
       </Modal>
     </>
   );
