@@ -61,10 +61,12 @@ describe("AppShell", () => {
           "/documents/withholdings",
         ],
       ],
-      ["Catálogos", ["/catalogs/customers", "/catalogs/products"]],
+      ["Catálogos", ["/catalogs/customers", "/catalogs/products", "/catalogs/imports"]],
       ["Configuración", ["/settings/companies", "/settings/issuer", "/settings/certificate", "/settings/integrations"]],
     ]);
-    expect(within(nav).getAllByRole("link")).toHaveLength(12);
+    const links = within(nav).getAllByRole("link");
+    expect(links).toHaveLength(13);
+    expect(links.filter((link) => !link.querySelector("svg")).map((link) => link.textContent)).toEqual([]);
     // Emitir una nota es parte de su submódulo: este queda marcado.
     expect(within(nav).getByRole("link", { name: "Notas de crédito" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Notas de débito" })).not.toHaveAttribute("aria-current");

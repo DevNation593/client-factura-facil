@@ -28,6 +28,7 @@ export const MODULES: readonly Module[] = [
     submodules: [
       { title: "Clientes", href: "/catalogs/customers" },
       { title: "Productos", href: "/catalogs/products" },
+      { title: "Cargas", href: "/catalogs/imports" },
     ],
   },
   {

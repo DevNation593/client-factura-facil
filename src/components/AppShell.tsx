@@ -25,6 +25,7 @@ const NAV_ICONS: Record<string, IconName> = {
   "/documents/withholdings": "percent",
   "/catalogs/customers": "users",
   "/catalogs/products": "box",
+  "/catalogs/imports": "upload",
   "/settings/companies": "building",
   "/settings/issuer": "id",
   "/settings/certificate": "shield",
