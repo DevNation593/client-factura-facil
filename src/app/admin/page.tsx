@@ -8,6 +8,7 @@ import { Modal } from "@/components/Modal";
 import { ErrorNotice, Notice } from "@/components/Notice";
 import { Pager } from "@/components/Pager";
 import { formatIssueDate } from "@/lib/dates";
+import { describePaymentStatus, describeValidity, PAYMENT_STATUSES, type PaymentStatus } from "@/lib/subscriptionPayments";
 import {
   describeStatus,
   describeUsage,
@@ -21,28 +22,32 @@ import { useApi } from "@/lib/useApi";
 import { useDebounced } from "@/lib/useDebounced";
 
 import { SubscriptionForm } from "./SubscriptionForm";
+import { SubscriptionPayments } from "./SubscriptionPayments";
 
 const PAGE_SIZE = 20;
 
 /**
- * Panel de la plataforma: la suscripción de cada empresa. El plan, el estado, la vigencia y el uso son de
- * la cuenta que la paga (y valen para todas sus empresas); los submódulos, de la empresa.
+ * Panel de la plataforma: la suscripción de cada empresa. El plan, el estado, la vigencia, los pagos y el uso
+ * son de la cuenta que la paga (y valen para todas sus empresas); los submódulos, de la empresa.
  */
 export default function SuscripcionesPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<SubscriptionStatus | "">("");
+  const [payment, setPayment] = useState<PaymentStatus | "">("");
   const [page, setPage] = useState(0);
   const q = useDebounced(search.trim(), 300);
   const subscriptions = useApi(
     () =>
       unwrap(
         api.GET("/admin/subscriptions", {
-          params: { query: { page, size: PAGE_SIZE, ...(q ? { q } : {}), ...(status ? { status } : {}) } },
+          params: { query: { page, size: PAGE_SIZE, ...(q ? { q } : {}), ...(status ? { status } : {}), ...(payment ? { payment } : {}) } },
         }),
       ),
-    [q, status, page],
+    [q, status, payment, page],
   );
   const [editing, setEditing] = useState<Subscription | undefined>(undefined);
+  /** La empresa cuyos pagos se ven. */
+  const [paying, setPaying] = useState<Subscription | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
 
   async function saved(subscription: Subscription) {
@@ -50,6 +55,9 @@ export default function SuscripcionesPage() {
     setNotice(`Suscripción actualizada: ${subscription.tenantName}.`);
     await subscriptions.reload({ quiet: true });
   }
+
+  // Tras un pago, la fila recargada; si ya no entra en el filtro, la que se abrió.
+  const shown = subscriptions.data?.items.find((item) => item.tenantId === paying?.tenantId) ?? paying;
 
   return (
     <>
@@ -89,11 +97,27 @@ export default function SuscripcionesPage() {
             ))}
           </select>
         </Field>
+        <Field label="Pago">
+          <select
+            value={payment}
+            onChange={(event) => {
+              setPayment(event.target.value as PaymentStatus | "");
+              setPage(0);
+            }}
+          >
+            <option value="">Todos</option>
+            {PAYMENT_STATUSES.map((option) => (
+              <option key={option.code} value={option.code}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </Field>
       </form>
       <ErrorNotice error={subscriptions.error} />
       {subscriptions.loading && !subscriptions.data ? <p>Cargando…</p> : null}
       {subscriptions.data && subscriptions.data.items.length === 0 ? (
-        <p className="empty">{q || status ? "Ninguna empresa coincide con la búsqueda." : "Aún no hay empresas registradas."}</p>
+        <p className="empty">{q || status || payment ? "Ninguna empresa coincide con la búsqueda." : "Aún no hay empresas registradas."}</p>
       ) : null}
       {subscriptions.data && subscriptions.data.items.length > 0 ? (
         <div className="table-scroll">
@@ -102,20 +126,17 @@ export default function SuscripcionesPage() {
               <tr>
                 <th scope="col">Empresa</th>
                 <th scope="col">Plan</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Vigente hasta</th>
+                <th scope="col">Pago</th>
                 <th scope="col" className="num">
                   Autorizados del mes
                 </th>
                 <th scope="col">Submódulos</th>
-                <th scope="col">
-                  <span className="sr-only">Acciones</span>
-                </th>
               </tr>
             </thead>
             <tbody>
               {subscriptions.data.items.map((subscription) => {
                 const state = describeStatus(subscription.status);
+                const paid = describePaymentStatus(subscription.paymentStatus);
                 const modules = orderedModules(subscription.modules);
                 return (
                   <tr key={subscription.tenantId}>
@@ -127,12 +148,38 @@ export default function SuscripcionesPage() {
                           ? `${subscription.accountEmail} · ${subscription.companiesUsed} empresas`
                           : subscription.accountEmail}
                       </div>
+                      <div className="row-actions">
+                        <button type="button" className="btn-link" onClick={() => setEditing(subscription)} aria-label={`Editar la suscripción de ${subscription.tenantName}`}>
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-link"
+                          onClick={() => {
+                            setNotice(undefined);
+                            setPaying(subscription);
+                          }}
+                          aria-label={`Pagos de ${subscription.tenantName}`}
+                        >
+                          Pagos
+                        </button>
+                      </div>
                     </td>
-                    <td>{subscription.planName}</td>
                     <td>
-                      <span className={`state state-${state.tone}`}>{state.label}</span>
+                      {subscription.planName}
+                      <div>
+                        <span className={`state state-${state.tone}`}>{state.label}</span>
+                      </div>
                     </td>
-                    <td>{subscription.validUntil ? formatIssueDate(subscription.validUntil) : "Sin vencimiento"}</td>
+                    <td>
+                      <span className={`state state-${paid.tone}`}>{paid.label}</span>
+                      <div className="field-hint">
+                        {describeValidity(subscription.validUntil)}
+                      </div>
+                      {subscription.lastPayment ? (
+                        <div className="field-hint">{`Pagó $${subscription.lastPayment.amount} el ${formatIssueDate(subscription.lastPayment.paidOn)}`}</div>
+                      ) : null}
+                    </td>
                     <td className="num">
                       {describeUsage(subscription.documentsUsed, subscription.documentsQuota)}
                       {subscription.testDocuments > 0 ? (
@@ -148,11 +195,6 @@ export default function SuscripcionesPage() {
                             </span>
                           ))}
                     </td>
-                    <td>
-                      <button type="button" className="btn-link" onClick={() => setEditing(subscription)} aria-label={`Editar la suscripción de ${subscription.tenantName}`}>
-                        Editar
-                      </button>
-                    </td>
                   </tr>
                 );
               })}
@@ -164,6 +206,9 @@ export default function SuscripcionesPage() {
 
       <Modal title="Editar suscripción" open={editing !== undefined} onClose={() => setEditing(undefined)}>
         {editing ? <SubscriptionForm subscription={editing} onSaved={(subscription) => void saved(subscription)} onCancel={() => setEditing(undefined)} /> : null}
+      </Modal>
+      <Modal title="Pagos" open={shown !== undefined} onClose={() => setPaying(undefined)} wide>
+        {shown ? <SubscriptionPayments subscription={shown} onChanged={() => void subscriptions.reload({ quiet: true })} /> : null}
       </Modal>
     </>
   );
