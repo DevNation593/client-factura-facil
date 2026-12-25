@@ -6,6 +6,7 @@ import { api, unwrap } from "@/api/client";
 import { Field } from "@/components/Field";
 import { NoTenant } from "@/components/NoTenant";
 import { ErrorNotice, Notice } from "@/components/Notice";
+import { toBase64 } from "@/lib/base64";
 import { holderName } from "@/lib/distinguishedName";
 import { canWrite, useTenant } from "@/lib/tenantContext";
 import { useApi } from "@/lib/useApi";
@@ -16,15 +17,6 @@ const STATUS_LABELS: Record<string, string> = { ACTIVE: "En uso", REPLACED: "Ree
 const MAX_BYTES = 64 * 1024;
 
 const date = new Intl.DateTimeFormat("es-EC", { dateStyle: "medium" });
-
-async function toBase64(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  for (let start = 0; start < bytes.length; start += 8192) {
-    binary += String.fromCharCode(...bytes.subarray(start, start + 8192));
-  }
-  return btoa(binary);
-}
 
 /**
  * Certificado de firma del emisor. El archivo y su contraseña van del formulario a la API y no se
