@@ -16,6 +16,7 @@ const ANDINA = {
   ruc: "1790012345001",
   accountEmail: "ana@example.test",
   plan: "SME",
+  planName: "Pyme",
   status: "ACTIVE",
   validUntil: "2027-06-30",
   modules: ["CREDIT_NOTE", "INVOICE"],
@@ -61,7 +62,7 @@ describe("Panel de administración", () => {
   it("shows the Empresa plan without a monthly limit", async () => {
     stubApi({
       "GET /auth/me": () => json(200, { ...ME, platformAdmin: true }),
-      "GET /admin/subscriptions": () => page([{ ...ANDINA, plan: "ENTERPRISE", documentsQuota: null, testDocuments: 0, companiesUsed: 1 }]),
+      "GET /admin/subscriptions": () => page([{ ...ANDINA, plan: "ENTERPRISE", planName: "Empresa", documentsQuota: null, testDocuments: 0, companiesUsed: 1 }]),
     });
     renderPanel();
 
@@ -80,6 +81,12 @@ describe("Panel de administración", () => {
         stored = { ...stored, ...(call.body as Partial<typeof ANDINA>) };
         return json(200, stored);
       },
+      "GET /admin/plans": () =>
+        json(200, [
+          { code: "FREE", name: "Gratis", offered: true },
+          { code: "SME", name: "Pyme", offered: false },
+          { code: "PLAN_VIEJO", name: "Antiguo", offered: false },
+        ]),
     });
     renderPanel();
 
@@ -89,6 +96,11 @@ describe("Panel de administración", () => {
     expect(within(dialog).getByText(/cuenta ana@example.test y cambian también en su otra empresa/)).toBeInTheDocument();
     expect(within(dialog).getByRole("checkbox", { name: "Facturación" })).toBeChecked();
     expect(within(dialog).getByRole("checkbox", { name: "Retenciones" })).not.toBeChecked();
+    // Los que se ofrecen, más el que ya tiene aunque ya no se ofrezca.
+    await within(dialog).findByRole("option", { name: "Gratis" });
+    const plans = within(within(dialog).getByLabelText("Plan")).getAllByRole("option");
+    expect(plans.map((option) => option.textContent)).toEqual(["Gratis", "Pyme"]);
+    expect(within(dialog).getByLabelText("Plan")).toHaveValue("SME");
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Retenciones" }));
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Guías de remisión" }));
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "Notas de crédito" }));

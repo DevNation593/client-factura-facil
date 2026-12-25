@@ -22,7 +22,7 @@ describe("AdminShell", () => {
     render(shell());
 
     expect(await screen.findByText("contenido")).toBeInTheDocument();
-    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/admin", "/admin/account"]);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/admin", "/admin/plans", "/admin/account"]);
     expect(screen.getByRole("link", { name: "Mi cuenta" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Suscripciones" })).not.toHaveAttribute("aria-current");
   });

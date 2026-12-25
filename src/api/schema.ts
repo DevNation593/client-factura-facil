@@ -804,6 +804,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Planes que se ofrecen, en el orden de la portada. Sin credenciales. */
+        get: operations["listOfferedPlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Todos los planes, también los que ya no se ofrecen, con las cuentas que tienen cada uno. Solo platformAdmin. */
+        get: operations["listPlans"];
+        put?: never;
+        /** Crea un plan; su code lo genera la API y no cambia. Un nombre ya usado, sin distinguir mayúsculas, responde 409 PLAN_NAME_TAKEN. Solo platformAdmin. */
+        post: operations["createPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/plans/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Cambia un plan. El cupo nuevo vale desde ese momento para todas las cuentas que lo tienen. Un plan no se borra: con offered en false sale de la portada y no se asigna a otras cuentas, y quien ya lo tiene lo conserva. FREE, el de las cuentas nuevas, siempre se ofrece y no lleva precio (422 FREE_PLAN_FIXED). Un nombre ya usado responde 409 PLAN_NAME_TAKEN. Solo platformAdmin. */
+        put: operations["updatePlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/subscriptions": {
         parameters: {
             query?: never;
@@ -832,7 +886,7 @@ export interface paths {
         };
         /** La suscripción de una empresa; 404 si no existe o no tiene cuenta. Solo platformAdmin. */
         get: operations["getSubscription"];
-        /** Cambia el plan, el estado y la vigencia de la cuenta que paga la empresa (valen para todas sus empresas) y los submódulos de la empresa, con su evento de auditoría en la empresa. Desde ese momento una cuenta suspendida, cancelada o vencida no emite (403 SUBSCRIPTION_INACTIVE), ni una empresa un tipo de comprobante cuyo submódulo no tiene (403 MODULE_NOT_ENABLED). Los submódulos repetidos cuentan una vez. Solo platformAdmin. */
+        /** Cambia el plan, el estado y la vigencia de la cuenta que paga la empresa (valen para todas sus empresas) y los submódulos de la empresa, con su evento de auditoría en la empresa. Desde ese momento una cuenta suspendida, cancelada o vencida no emite (403 SUBSCRIPTION_INACTIVE), ni una empresa un tipo de comprobante cuyo submódulo no tiene (403 MODULE_NOT_ENABLED). Los submódulos repetidos cuentan una vez. Pasar la cuenta a un plan que no existe o que ya no se ofrece responde 422 PLAN_NOT_AVAILABLE; conservar el que ya tiene, no. Solo platformAdmin. */
         put: operations["updateSubscription"];
         post?: never;
         delete?: never;
@@ -907,11 +961,55 @@ export interface components {
          * @enum {string}
          */
         Submodule: "INVOICE" | "DEBIT_NOTE" | "CREDIT_NOTE" | "DELIVERY_GUIDE" | "PURCHASE_SETTLEMENT" | "WITHHOLDING";
-        /**
-         * @description Plan de la cuenta. Fija cuántos comprobantes autorizados en producción entran al mes, sumando todas sus empresas (FREE 15, ENTREPRENEUR 80, SME 250, ENTERPRISE sin límite). Al llegar al cupo, emitir en producción responde 403 DOCUMENT_QUOTA_REACHED hasta el mes siguiente o hasta subir de plan; los que siguen en trámite apartan su lugar. El ambiente de pruebas no cuenta.
-         * @enum {string}
-         */
-        SubscriptionPlan: "FREE" | "ENTREPRENEUR" | "SME" | "ENTERPRISE";
+        /** @description Código del plan de la cuenta. No es una lista cerrada: la administración crea planes (GET /admin/plans). El plan fija cuántos comprobantes autorizados en producción entran al mes, sumando todas las empresas de la cuenta (documentsQuota). Al llegar al cupo, emitir en producción responde 403 DOCUMENT_QUOTA_REACHED hasta el mes siguiente o hasta subir de plan; los que siguen en trámite apartan su lugar. El ambiente de pruebas no cuenta. FREE es el de una cuenta nueva. */
+        SubscriptionPlan: string;
+        /** @description Precio en dólares, sin IVA, como cadena decimal con hasta 8 enteros y 2 decimales. */
+        PlanPrice: string;
+        PublicPlan: {
+            code: components["schemas"]["SubscriptionPlan"];
+            name: string;
+            description: string;
+            monthlyPrice: components["schemas"]["PlanPrice"];
+            /** @description Precio del año completo; null si solo se paga por mes. */
+            yearlyPrice: components["schemas"]["PlanPrice"] | null;
+            /** @description Comprobantes autorizados en producción al mes; null sin límite. */
+            documentsQuota: number | null;
+            /** @description Si la portada lo recomienda. */
+            featured: boolean;
+        };
+        Plan: {
+            code: components["schemas"]["SubscriptionPlan"];
+            name: string;
+            description: string;
+            monthlyPrice: components["schemas"]["PlanPrice"];
+            /** @description Precio del año completo; null si solo se paga por mes. */
+            yearlyPrice: components["schemas"]["PlanPrice"] | null;
+            /** @description Comprobantes autorizados en producción al mes; null sin límite. */
+            documentsQuota: number | null;
+            /** @description Si la portada lo recomienda. */
+            featured: boolean;
+            /** @description Si sale en la portada y se puede asignar a una cuenta. */
+            offered: boolean;
+            /** @description Orden en la portada */
+            position: number;
+            /** @description Cuentas que lo tienen ahora. */
+            accounts: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        PlanInput: {
+            name: string;
+            /** @default  */
+            description: string;
+            monthlyPrice: components["schemas"]["PlanPrice"];
+            /** @description Precio del año completo; null u omitido si solo se paga por mes. */
+            yearlyPrice?: components["schemas"]["PlanPrice"] | null;
+            /** @description Cupo del mes; null sin límite. Hay que enviarlo. */
+            documentsQuota: number | null;
+            offered: boolean;
+            featured: boolean;
+            position: number;
+        };
         /**
          * @description Estado de la cuenta. TRIAL y ACTIVE emiten hasta su validUntil; SUSPENDED y CANCELLED no. Una cuenta nueva queda ACTIVE, sin vencimiento.
          * @enum {string}
@@ -926,6 +1024,8 @@ export interface components {
             /** @description Correo de la cuenta que paga la empresa (quien la creó). */
             accountEmail: string;
             plan: components["schemas"]["SubscriptionPlan"];
+            /** @description Nombre del plan */
+            planName: string;
             status: components["schemas"]["SubscriptionStatus"];
             /**
              * Format: date
@@ -948,6 +1048,8 @@ export interface components {
         };
         TenantSubscription: {
             plan: components["schemas"]["SubscriptionPlan"];
+            /** @description Nombre del plan */
+            planName: string;
             status: components["schemas"]["SubscriptionStatus"];
             /**
              * Format: date
@@ -982,7 +1084,7 @@ export interface components {
             detail?: string;
             instance?: string;
             /** @enum {string} */
-            errorCode: "UNAUTHENTICATED" | "CREDENTIALS_AMBIGUOUS" | "API_KEY_NOT_ALLOWED" | "API_KEY_LIMIT" | "API_KEY_NAME_TAKEN" | "API_KEY_NOT_FOUND" | "FORBIDDEN" | "TENANT_REQUIRED" | "TENANT_HEADER_INVALID" | "TENANT_FORBIDDEN" | "ROLE_FORBIDDEN" | "SUBSCRIPTION_INACTIVE" | "MODULE_NOT_ENABLED" | "DOCUMENT_QUOTA_REACHED" | "COMPANY_LIMIT_REACHED" | "NOT_FOUND" | "VALIDATION_FAILED" | "MALFORMED_REQUEST" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "REQUEST_REJECTED" | "RUC_ALREADY_REGISTERED" | "ESTABLISHMENT_CODE_TAKEN" | "EMISSION_POINT_CODE_TAKEN" | "IDENTIFICATION_TYPE_UNKNOWN" | "IDENTIFICATION_INVALID" | "CUSTOMER_ALREADY_EXISTS" | "TAX_RATE_UNKNOWN" | "PRODUCT_SKU_TAKEN" | "SEQUENCE_ALREADY_USED" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_KEY_REUSED" | "UNSUPPORTED_CURRENCY" | "INVALID_ISSUE_DATE" | "EMISSION_POINT_DISABLED" | "INVALID_LINE" | "AMOUNT_TOO_LARGE" | "INVALID_PAYMENT" | "CERTIFICATE_UNREADABLE" | "CERTIFICATE_NO_PRIVATE_KEY" | "CERTIFICATE_AMBIGUOUS" | "CERTIFICATE_EXPIRED" | "CERTIFICATE_NOT_YET_VALID" | "CERTIFICATE_KEY_UNSUPPORTED" | "CERTIFICATE_KEY_MISMATCH" | "DOCUMENT_NOT_RETRYABLE" | "DOCUMENT_NOT_AUTHORIZED" | "DELIVERY_DISABLED" | "DELIVERY_LIMIT_REACHED" | "DELIVERY_RECIPIENT_MISSING" | "RIMPE_REGIME_UNSUPPORTED" | "PRODUCTION_NOT_ENABLED" | "RATE_LIMITED" | "REPLACED_DOCUMENT_NOT_REJECTED" | "WEBHOOKS_DISABLED" | "WEBHOOK_URL_NOT_ALLOWED" | "WEBHOOK_LIMIT_REACHED" | "WEBHOOK_DELIVERY_NOT_RETRYABLE" | "WEBHOOK_SUBSCRIPTION_DISABLED" | "REPLACED_DOCUMENT_OTHER_ISSUER" | "DOCUMENT_ALREADY_REPLACED" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "INVALID_REFRESH_TOKEN" | "INVALID_LINK" | "WEAK_PASSWORD" | "INVALID_CURRENT_PASSWORD" | "PRODUCTION_REQUIREMENTS_NOT_MET" | "PAYMENT_METHOD_UNKNOWN" | "PAYMENTS_MISMATCH" | "INVALID_PAYMENT_TERM" | "FINAL_CONSUMER_LIMIT_EXCEEDED" | "SEQUENCE_EXHAUSTED" | "INTERNAL_ERROR";
+            errorCode: "UNAUTHENTICATED" | "CREDENTIALS_AMBIGUOUS" | "API_KEY_NOT_ALLOWED" | "API_KEY_LIMIT" | "API_KEY_NAME_TAKEN" | "API_KEY_NOT_FOUND" | "FORBIDDEN" | "TENANT_REQUIRED" | "TENANT_HEADER_INVALID" | "TENANT_FORBIDDEN" | "ROLE_FORBIDDEN" | "SUBSCRIPTION_INACTIVE" | "MODULE_NOT_ENABLED" | "DOCUMENT_QUOTA_REACHED" | "COMPANY_LIMIT_REACHED" | "PLAN_NAME_TAKEN" | "PLAN_NOT_AVAILABLE" | "FREE_PLAN_FIXED" | "NOT_FOUND" | "VALIDATION_FAILED" | "MALFORMED_REQUEST" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "REQUEST_REJECTED" | "RUC_ALREADY_REGISTERED" | "ESTABLISHMENT_CODE_TAKEN" | "EMISSION_POINT_CODE_TAKEN" | "IDENTIFICATION_TYPE_UNKNOWN" | "IDENTIFICATION_INVALID" | "CUSTOMER_ALREADY_EXISTS" | "TAX_RATE_UNKNOWN" | "PRODUCT_SKU_TAKEN" | "SEQUENCE_ALREADY_USED" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_INVALID" | "IDEMPOTENCY_KEY_REUSED" | "UNSUPPORTED_CURRENCY" | "INVALID_ISSUE_DATE" | "EMISSION_POINT_DISABLED" | "INVALID_LINE" | "AMOUNT_TOO_LARGE" | "INVALID_PAYMENT" | "CERTIFICATE_UNREADABLE" | "CERTIFICATE_NO_PRIVATE_KEY" | "CERTIFICATE_AMBIGUOUS" | "CERTIFICATE_EXPIRED" | "CERTIFICATE_NOT_YET_VALID" | "CERTIFICATE_KEY_UNSUPPORTED" | "CERTIFICATE_KEY_MISMATCH" | "DOCUMENT_NOT_RETRYABLE" | "DOCUMENT_NOT_AUTHORIZED" | "DELIVERY_DISABLED" | "DELIVERY_LIMIT_REACHED" | "DELIVERY_RECIPIENT_MISSING" | "RIMPE_REGIME_UNSUPPORTED" | "PRODUCTION_NOT_ENABLED" | "RATE_LIMITED" | "REPLACED_DOCUMENT_NOT_REJECTED" | "WEBHOOKS_DISABLED" | "WEBHOOK_URL_NOT_ALLOWED" | "WEBHOOK_LIMIT_REACHED" | "WEBHOOK_DELIVERY_NOT_RETRYABLE" | "WEBHOOK_SUBSCRIPTION_DISABLED" | "REPLACED_DOCUMENT_OTHER_ISSUER" | "DOCUMENT_ALREADY_REPLACED" | "INVALID_CREDENTIALS" | "ACCOUNT_LOCKED" | "INVALID_REFRESH_TOKEN" | "INVALID_LINK" | "WEAK_PASSWORD" | "INVALID_CURRENT_PASSWORD" | "PRODUCTION_REQUIREMENTS_NOT_MET" | "PAYMENT_METHOD_UNKNOWN" | "PAYMENTS_MISMATCH" | "INVALID_PAYMENT_TERM" | "FINAL_CONSUMER_LIMIT_EXCEEDED" | "SEQUENCE_EXHAUSTED" | "INTERNAL_ERROR";
             correlationId: string;
             /** @description Con VALIDATION_FAILED, WEAK_PASSWORD e INVALID_CURRENT_PASSWORD. */
             errors?: {
@@ -3743,6 +3845,108 @@ export interface operations {
             404: components["responses"]["Problem"];
         };
     };
+    listOfferedPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planes ofrecidos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPlan"][];
+                };
+            };
+        };
+    };
+    listPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"][];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    createPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanInput"];
+            };
+        };
+        responses: {
+            /** @description Plan creado. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    updatePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanInput"];
+            };
+        };
+        responses: {
+            /** @description Plan actualizado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
     listSubscriptions: {
         parameters: {
             query?: {
@@ -3829,6 +4033,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     runTick: {

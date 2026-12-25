@@ -64,6 +64,10 @@ export function AdminShell({ userName, children }: { userName: string | null; ch
                 <Icon name="building" />
                 Suscripciones
               </Link>
+              <Link href="/admin/plans" aria-current={pathname === "/admin/plans" ? "page" : undefined}>
+                <Icon name="box" />
+                Planes
+              </Link>
             </div>
           </nav>
           <div className="rail-user">
