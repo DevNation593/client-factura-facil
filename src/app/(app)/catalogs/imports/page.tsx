@@ -32,7 +32,7 @@ export default function CargasPage() {
       </div>
       <p className="lead">Los clientes y productos que se cargaron desde Excel, y quién lo hizo.</p>
       <ErrorNotice error={imports.error} />
-      {imports.data?.items.length === 0 ? <EmptyState icon="box">Aún no hay cargas desde Excel.</EmptyState> : null}
+      {imports.data?.items.length === 0 ? <EmptyState icon="upload">Aún no hay cargas desde Excel.</EmptyState> : null}
       {imports.data && imports.data.items.length > 0 ? (
         <div className="table-scroll">
           <table className="ruled">
@@ -59,7 +59,7 @@ export default function CargasPage() {
                   <td>{formatInstant(item.createdAt)}</td>
                   <td>{item.createdBy ?? "Sin correo"}</td>
                   <td>{KIND_LABELS[item.kind]}</td>
-                  <td className="break">{item.fileName}</td>
+                  <td>{item.fileName}</td>
                   <td className="num">{item.created}</td>
                   <td className="num">{item.updated}</td>
                   <td className="num">{item.unchanged}</td>
